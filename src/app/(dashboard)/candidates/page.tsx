@@ -10,11 +10,16 @@ export const metadata: Metadata = {
   title: "Candidates",
 };
 
-export default async function CandidatesPage() {
+type PageProps = { searchParams: Promise<{ vacancyId?: string; tab?: string }> };
+
+export default async function CandidatesPage({ searchParams }: PageProps) {
   const context = await getAuthenticatedServiceContext();
   if (!context) {
     redirect(authRoutes.login);
   }
+
+  const query = await searchParams;
+  const initialTab = query.tab === "saved" || query.vacancyId ? "saved" : undefined;
 
   return (
     <div className="space-y-6">
@@ -22,7 +27,7 @@ export default async function CandidatesPage() {
         title="Candidates"
         description="Vind kandidaten via AI Sourcing en beheer opgeslagen profielen in één CRM-overzicht."
       />
-      <CandidatesWorkspace />
+      <CandidatesWorkspace initialVacancyId={query.vacancyId} initialTab={initialTab} />
     </div>
   );
 }

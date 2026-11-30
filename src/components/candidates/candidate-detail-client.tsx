@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { formatCandidateDisplayName } from "@/features/candidates/domain/candidate-display";
 import {
   MATCH_TIER_LABELS,
   RECRUITMENT_STATUSES,
@@ -32,6 +33,15 @@ type DetailPayload = {
   };
   vacancies: Array<{ vacancyId: string; vacancyTitle: string; vacancyLocation: string | null; pipelineStage: string }>;
   discoveryProposalIds: string[];
+  sourcingInsights: Array<{
+    proposalId: string;
+    vacancyId: string;
+    matchScore: number | null;
+    matchTier: string | null;
+    matchRationale: string[];
+    serpTitle: string | null;
+    serpUrl: string | null;
+  }>;
   activities: Array<{ at: string; label: string }>;
 };
 
@@ -109,9 +119,7 @@ export function CandidateDetailClient({ candidateId }: { candidateId: string }) 
       <div className="space-y-4 lg:col-span-2">
         <Card>
           <CardHeader>
-            <CardTitle>
-              {c.firstName} {c.lastName}
-            </CardTitle>
+            <CardTitle>{formatCandidateDisplayName(c)}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-sm">
             <p>
@@ -158,6 +166,45 @@ export function CandidateDetailClient({ candidateId }: { candidateId: string }) 
                 </div>
               ))
             )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Match per vacature (bron)</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4 text-sm">
+            {(detail.sourcingInsights ?? []).length === 0 ? (
+              <p className="text-muted-foreground">Geen discovery-onderbouwing gekoppeld.</p>
+            ) : (
+              detail.sourcingInsights.map((insight) => (
+                <div key={insight.proposalId} className="rounded-md border p-3 space-y-2">
+                  <div className="flex flex-wrap gap-2 items-center">
+                    <Link href={`/vacancies/${insight.vacancyId}`} className="font-medium hover:underline">
+                      Vacature {insight.vacancyId.slice(0, 8)}…
+                    </Link>
+                    {insight.matchTier ? (
+                      <Badge variant="outline">{MATCH_TIER_LABELS[insight.matchTier] ?? insight.matchTier}</Badge>
+                    ) : null}
+                    {insight.matchScore != null ? <Badge variant="secondary">Score {insight.matchScore}</Badge> : null}
+                    {insight.serpUrl ? (
+                      <a href={insight.serpUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-primary hover:underline inline-flex gap-1">
+                        Bron <ExternalLink className="size-3" />
+                      </a>
+                    ) : null}
+                  </div>
+                  {insight.serpTitle ? <p className="text-xs text-muted-foreground">SERP: {insight.serpTitle}</p> : null}
+                  <ul className="list-disc pl-4 text-xs text-muted-foreground space-y-1">
+                    {insight.matchRationale.map((line) => (
+                      <li key={line.slice(0, 40)}>{line}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))
+            )}
+            <p className="text-xs text-muted-foreground">
+              Alleen geverifieerde SERP-informatie; onbekende velden zijn geen automatische afwijzing.
+            </p>
           </CardContent>
         </Card>
 

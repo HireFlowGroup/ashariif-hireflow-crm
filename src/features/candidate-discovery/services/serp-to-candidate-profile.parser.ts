@@ -2,18 +2,23 @@ import type {
   CandidateDiscoveryUnknownField,
   ParsedSerpProfile,
 } from "@/features/candidate-discovery/domain/candidate-discovery.types";
+import { parseNameHintsFromLinkedInUrl } from "@/features/candidates/domain/candidate-display";
 import { normalizeLinkedInProfileUrl } from "@/features/candidate-discovery/services/linkedin-profile-url.validator";
+import {
+  sanitizeRoleFromSerp,
+} from "@/features/candidate-discovery/services/serp-profile-sanitize";
 import type { SearchResultItem } from "@/features/lead-intelligence/providers/manager/types";
 
 const LINKEDIN_TITLE_SUFFIX = /\s*[\|–-]\s*linkedin.*$/i;
 const TITLE_ROLE_SPLIT = /\s*[\|–-]\s*/;
 const YEARS_IN_TEXT = /(\d+)\+?\s*(?:jaar|years)/i;
 const ROLE_LIKE_WORDS =
-  /^(senior|junior|medior|lead|head|chief|principal|staff|intern|freelance|software|frontend|backend|developer|engineer|manager|consultant|specialist|recruiter|hr)\b/i;
+  /^(senior|junior|medior|lead|head|chief|principal|staff|intern|freelance|software|frontend|backend|developer|engineer|manager|consultant|specialist|recruiter|corporate|hr|only|role)\b/i;
 
 function looksLikePersonName(parts: string[]): boolean {
   if (parts.length < 2 || parts.length > 5) return false;
   if (ROLE_LIKE_WORDS.test(parts[0]!)) return false;
+  if (parts.some((part) => ROLE_LIKE_WORDS.test(part))) return false;
   return parts.every((part) => /^[\p{L}'-]+$/u.test(part));
 }
 
@@ -32,6 +37,21 @@ function parseNameFromTitle(title: string): { firstName: string; lastName: strin
   }
 
   return { firstName: "Onbekend", lastName: "Onbekend", unknown: true };
+}
+
+function resolveNameFromSource(
+  serpTitle: string,
+  normalizedProfileUrl: string,
+): { firstName: string; lastName: string; unknown: boolean } {
+  const fromTitle = parseNameFromTitle(serpTitle);
+  if (!fromTitle.unknown) return fromTitle;
+
+  const fromUrl = parseNameHintsFromLinkedInUrl(normalizedProfileUrl);
+  if (fromUrl) {
+    return { firstName: fromUrl.firstName, lastName: fromUrl.lastName, unknown: true };
+  }
+
+  return fromTitle;
 }
 
 function parseRoleFromTitle(title: string): string | null {
@@ -131,8 +151,11 @@ export function parseSerpToCandidateProfile(input: ParseSerpProfileInput): Parse
   const serpSnippet = input.item.description?.trim() || "";
   const serpBlob = `${serpTitle} ${serpSnippet}`.trim();
 
-  const { firstName, lastName, unknown: nameUnknown } = parseNameFromTitle(serpTitle);
-  const roleFromTitle = parseRoleFromTitle(serpTitle);
+  const { firstName, lastName, unknown: nameUnknown } = resolveNameFromSource(
+    serpTitle,
+    urlCheck.value.normalizedUrl,
+  );
+  const roleFromTitle = sanitizeRoleFromSerp(parseRoleFromTitle(serpTitle), serpTitle);
   const location = literalLocationFromSerp(serpBlob, input.vacancyLocation);
   const skills = literalSkillsFromSerp(serpBlob, input.vacancySkillTerms);
   const experienceYears = parseExperienceYears(serpSnippet);

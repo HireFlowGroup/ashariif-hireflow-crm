@@ -123,7 +123,10 @@ export function rankCandidateDiscoveryResults(input: RankDiscoveryInput): Candid
     };
 
     const match = computeCandidateMatch(input.vacancy, matchInput, { treatUnknownAsZero: true });
-    const tier = classifyCandidateMatchTier(match, evidence, STRONG_MIN_SCORE, POTENTIAL_MIN_SCORE);
+    const tier = classifyCandidateMatchTier(match, evidence, STRONG_MIN_SCORE, POTENTIAL_MIN_SCORE, {
+      candidateCurrentRole: profile.candidateCurrentRole,
+      serpBlob: `${profile.serpTitle} ${profile.serpSnippet}`,
+    });
 
     if (match.matchScore < POTENTIAL_MIN_SCORE && tier === "needs_review" && !evidence.hasRoleSignal) {
       belowMinScoreCount += 1;

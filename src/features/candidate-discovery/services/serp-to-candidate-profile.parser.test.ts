@@ -38,6 +38,20 @@ describe("parseSerpToCandidateProfile", () => {
     expect(profile!.unknownFields).toContain("firstName");
   });
 
+  it("uses linkedin slug hint when title has no name", () => {
+    const profile = parseSerpToCandidateProfile({
+      item: {
+        title: "Corporate Recruiter | LinkedIn",
+        url: "https://www.linkedin.com/in/nadine-de-waardt",
+        description: "Recruitment in Rotterdam",
+      },
+      vacancySkillTerms: ["recruitment"],
+      vacancyLocation: "Rotterdam",
+    });
+    expect(profile?.firstName).toBe("Nadine");
+    expect(profile?.unknownFields).toContain("firstName");
+  });
+
   it("extracts employer from role segment", () => {
     const profile = parseSerpToCandidateProfile({
       item: {

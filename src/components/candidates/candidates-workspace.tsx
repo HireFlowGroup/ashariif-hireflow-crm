@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button";
 
 type TabId = "sourcing" | "saved";
 
-export function CandidatesWorkspace() {
-  const [tab, setTab] = useState<TabId>("sourcing");
+export function CandidatesWorkspace(props: { initialVacancyId?: string; initialTab?: TabId }) {
+  const [tab, setTab] = useState<TabId>(props.initialTab ?? (props.initialVacancyId ? "saved" : "sourcing"));
 
   return (
     <div className="space-y-4">
@@ -31,7 +31,11 @@ export function CandidatesWorkspace() {
           Opgeslagen kandidaten
         </Button>
       </div>
-      {tab === "sourcing" ? <CandidateSourcingClient /> : <SavedCandidatesClient />}
+      {tab === "sourcing" ? (
+        <CandidateSourcingClient />
+      ) : (
+        <SavedCandidatesClient initialVacancyId={props.initialVacancyId} />
+      )}
     </div>
   );
 }

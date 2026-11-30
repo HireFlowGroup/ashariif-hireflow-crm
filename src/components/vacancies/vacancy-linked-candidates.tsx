@@ -1,8 +1,10 @@
 import Link from "next/link";
 
 import { buttonVariants } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { CandidateContext } from "@/features/candidates/domain";
+import { formatCandidateDisplayName } from "@/features/candidates/domain/candidate-display";
 import { createCandidatesService } from "@/features/candidates/create-candidates-service";
 import { MATCH_TIER_LABELS, recruitmentStatusLabel } from "@/features/candidates/domain/recruitment-status";
 
@@ -14,55 +16,77 @@ export async function VacancyLinkedCandidates(props: {
   const service = await createCandidatesService();
   const { items, total } = await service.listCrmCandidates(props.context, {
     vacancyId: props.vacancyId,
-    limit: 50,
+    limit: 100,
+    sort: "score_desc",
+    hideUnverifiedNames: true,
   });
 
   return (
-    <section className="rounded-xl border bg-card p-6 space-y-4">
+    <section className="rounded-xl border bg-card p-5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-semibold">Gekoppelde kandidaten</h2>
-          <p className="text-sm text-muted-foreground">{total} kandidaat/kandidaten voor {props.vacancyTitle}</p>
+          <p className="text-xs text-muted-foreground">
+            {total} kandidaat/kandidaten · gesorteerd op matchscore
+          </p>
         </div>
-        <Link
-          href={`/candidates?vacancyId=${props.vacancyId}`}
-          className={cn(buttonVariants({ variant: "default", size: "sm" }))}
-        >
-          Nieuwe kandidaten zoeken
-        </Link>
+        <div className="flex gap-2">
+          <Link
+            href={`/candidates?tab=saved&vacancyId=${props.vacancyId}`}
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+          >
+            CRM-filter
+          </Link>
+          <Link href="/candidates" className={cn(buttonVariants({ variant: "default", size: "sm" }))}>
+            Sourcing
+          </Link>
+        </div>
       </div>
 
       {items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          Nog geen kandidaten gekoppeld. Sla kandidaten op vanuit{" "}
-          <Link href="/candidates" className="underline">
-            Candidate Sourcing
-          </Link>
-          .
-        </p>
+        <p className="text-sm text-muted-foreground">Nog geen gekoppelde kandidaten.</p>
       ) : (
-        <ul className="divide-y text-sm">
-          {items.map((c) => (
-            <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-              <div>
-                <Link href={`/candidates/${c.id}`} className="font-medium hover:underline">
-                  {c.firstName} {c.lastName}
-                </Link>
-                <p className="text-muted-foreground">
-                  {c.candidateCurrentRole ?? "functie onbekend"}
-                  {c.sourcingMatchScore != null ? ` · match ${c.sourcingMatchScore}` : ""}
-                  {c.sourcingMatchTier ? ` · ${MATCH_TIER_LABELS[c.sourcingMatchTier] ?? c.sourcingMatchTier}` : ""}
-                </p>
-              </div>
-              <span className="text-xs text-muted-foreground">{recruitmentStatusLabel(c.recruitmentStatus)}</span>
-            </li>
-          ))}
-        </ul>
+        <div className="overflow-x-auto rounded-md border">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/40 text-left text-xs uppercase text-muted-foreground">
+              <tr>
+                <th className="p-2">Naam</th>
+                <th className="p-2">Functie</th>
+                <th className="p-2">Match</th>
+                <th className="p-2">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((c) => (
+                <tr key={c.id} className="border-t">
+                  <td className="p-2">
+                    <Link href={`/candidates/${c.id}`} className="font-medium hover:underline">
+                      {formatCandidateDisplayName(c)}
+                    </Link>
+                  </td>
+                  <td className="p-2 text-muted-foreground">
+                    {c.candidateCurrentRole ?? "—"}
+                    {c.currentEmployer ? ` · ${c.currentEmployer}` : ""}
+                  </td>
+                  <td className="p-2 space-x-1">
+                    {c.sourcingMatchTier ? (
+                      <Badge variant="outline" className="text-[10px]">
+                        {MATCH_TIER_LABELS[c.sourcingMatchTier] ?? c.sourcingMatchTier}
+                      </Badge>
+                    ) : null}
+                    {c.sourcingMatchScore != null ? (
+                      <Badge variant="secondary" className="text-[10px]">
+                        {c.sourcingMatchScore}
+                      </Badge>
+                    ) : null}
+                  </td>
+                  <td className="p-2 text-xs">{recruitmentStatusLabel(c.recruitmentStatus)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
-
-      <Link href="/candidates" className={cn(buttonVariants({ variant: "link" }), "px-0 h-auto")}>
-        Alle opgeslagen kandidaten →
-      </Link>
     </section>
   );
 }

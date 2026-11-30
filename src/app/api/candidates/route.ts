@@ -17,6 +17,14 @@ export async function GET(request: Request): Promise<NextResponse> {
     savedOnly: url.searchParams.get("savedOnly") ?? undefined,
     limit: url.searchParams.get("limit") ?? undefined,
     offset: url.searchParams.get("offset") ?? undefined,
+    search: url.searchParams.get("search") ?? undefined,
+    location: url.searchParams.get("location") ?? undefined,
+    recruitmentStatus: url.searchParams.get("recruitmentStatus") ?? undefined,
+    matchTier: url.searchParams.get("matchTier") ?? undefined,
+    minMatchScore: url.searchParams.get("minMatchScore") ?? undefined,
+    sort: url.searchParams.get("sort") ?? undefined,
+    shortlistOnly: url.searchParams.get("shortlistOnly") ?? undefined,
+    hideUnverifiedNames: url.searchParams.get("hideUnverifiedNames") ?? undefined,
   });
 
   if (!parsed.success) {

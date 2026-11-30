@@ -7,6 +7,7 @@ import type {
   ListCandidatesInput,
   ListCandidatesResult,
 } from "@/features/candidates/domain";
+import type { ListCrmCandidatesInput } from "@/features/candidates/domain/crm-list.types";
 import type { RecruitmentStatus } from "@/features/candidates/domain/recruitment-status";
 
 export interface CandidatesRepository {
@@ -18,10 +19,12 @@ export interface CandidatesRepository {
     userId: string,
     input: CreateCandidateFromDiscoveryInput,
   ): Promise<Candidate>;
-  listCrm(
+  listCrm(organizationId: string, input: ListCrmCandidatesInput): Promise<{ items: CandidateCrmListItem[]; total: number }>;
+  bulkUpdateRecruitmentStatus(
     organizationId: string,
-    input: { vacancyId?: string; limit?: number; offset?: number; savedOnly?: boolean },
-  ): Promise<{ items: CandidateCrmListItem[]; total: number }>;
+    candidateIds: CandidateId[],
+    recruitmentStatus: RecruitmentStatus,
+  ): Promise<number>;
   updateCrmFields(
     organizationId: string,
     candidateId: CandidateId,

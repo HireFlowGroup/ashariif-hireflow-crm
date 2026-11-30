@@ -5,22 +5,38 @@ export const RECRUITMENT_STATUSES = [
   "contacted",
   "in_conversation",
   "interview",
+  "proposed",
   "hired",
   "rejected",
+  "archived",
 ] as const;
 
 export type RecruitmentStatus = (typeof RECRUITMENT_STATUSES)[number];
 
 const LABELS_NL: Record<RecruitmentStatus, string> = {
   new: "Nieuw",
-  to_review: "Te beoordelen",
-  selected: "Geselecteerd",
+  to_review: "Beoordeeld",
+  selected: "Shortlist",
   contacted: "Benaderd",
-  in_conversation: "In gesprek",
+  in_conversation: "Reactie ontvangen",
   interview: "Interview",
-  hired: "Aangenomen",
+  proposed: "Voorgesteld",
+  hired: "Geplaatst",
   rejected: "Afgewezen",
+  archived: "Gearchiveerd",
 };
+
+/** Primaire pipeline voor commerciële opvolging (afgewezen/archief apart). */
+export const PIPELINE_RECRUITMENT_STATUSES: RecruitmentStatus[] = [
+  "new",
+  "to_review",
+  "selected",
+  "contacted",
+  "in_conversation",
+  "interview",
+  "proposed",
+  "hired",
+];
 
 export function recruitmentStatusLabel(status: RecruitmentStatus | string | null | undefined): string {
   if (!status) return "—";

@@ -165,6 +165,28 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
     return mapCandidateRowToDomain(data);
   }
 
+  async bulkUpdateRecruitmentStatus(
+    organizationId: string,
+    candidateIds: CandidateId[],
+    recruitmentStatus: RecruitmentStatus,
+  ): Promise<number> {
+    if (candidateIds.length === 0) return 0;
+    const { data, error } = await this.client
+      .from("candidates")
+      .update({ recruitment_status: recruitmentStatus, updated_at: new Date().toISOString() } as never)
+      .eq("organization_id", organizationId)
+      .in("id", candidateIds)
+      .select("id");
+
+    if (error?.message?.includes("recruitment_status")) {
+      throw new CandidatesRepositoryError(
+        "Status kon niet worden bijgewerkt. Voer optioneel de proposed/archived migratie uit.",
+      );
+    }
+    if (error) throw new CandidatesRepositoryError("Bulk status update mislukt.");
+    return data?.length ?? 0;
+  }
+
   async listCrm(
     organizationId: string,
     input: { vacancyId?: string; limit?: number; offset?: number; savedOnly?: boolean },
@@ -378,26 +400,68 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
       })
       .filter((v): v is CandidateVacancyLink => v !== null);
 
-    const { data: proposals } = await this.client
+    let { data: proposals, error: proposalsError } = await this.client
       .from("candidate_discovery_proposals")
-      .select("id, reviewed_at, created_at")
+      .select(
+        "id, vacancy_id, match_score, match_tier, match_rationale, serp_title, linkedin_url, reviewed_at, created_at",
+      )
       .eq("organization_id", organizationId)
       .eq("saved_candidate_id", candidateId)
       .order("created_at", { ascending: false });
 
-    const discoveryProposalIds = (proposals ?? []).map((p) => p.id as string);
+    if (proposalsError) {
+      ({ data: proposals } = await this.client
+        .from("candidate_discovery_proposals")
+        .select("id, vacancy_id, match_score, match_tier, match_rationale, reviewed_at, created_at")
+        .eq("organization_id", organizationId)
+        .eq("saved_candidate_id", candidateId)
+        .order("created_at", { ascending: false }));
+    }
+
+    type ProposalInsightRow = {
+      id: string;
+      vacancy_id: string;
+      match_score: number | null;
+      match_tier: string | null;
+      match_rationale: unknown;
+      serp_title?: string | null;
+      linkedin_url?: string | null;
+      reviewed_at?: string | null;
+    };
+
+    const proposalRows = (proposals ?? []) as unknown as ProposalInsightRow[];
+    const discoveryProposalIds = proposalRows.map((p) => p.id);
+
+    const parseRationale = (value: unknown): string[] => {
+      if (!Array.isArray(value)) return [];
+      return value.filter((line): line is string => typeof line === "string");
+    };
+    const sourcingInsights = proposalRows.map((p) => ({
+      proposalId: p.id as string,
+      vacancyId: p.vacancy_id as string,
+      matchScore: (p.match_score as number | null) ?? null,
+      matchTier:
+        p.match_tier === "strong_match"
+        || p.match_tier === "potential_match"
+        || p.match_tier === "needs_review"
+          ? (p.match_tier as import("@/features/candidates/domain").CandidateMatchTier)
+          : null,
+      matchRationale: parseRationale(p.match_rationale),
+      serpTitle: (p.serp_title as string | null) ?? null,
+      serpUrl: (p.linkedin_url as string | null) ?? null,
+    }));
 
     const activities: CandidateDetailView["activities"] = [
       { at: candidate.createdAt, label: "Kandidaat aangemaakt in CRM" },
       { at: candidate.updatedAt, label: "Profiel bijgewerkt" },
     ];
-    for (const p of proposals ?? []) {
+    for (const p of proposalRows) {
       if (p.reviewed_at) {
-        activities.push({ at: p.reviewed_at as string, label: "Discovery-voorstel opgeslagen" });
+        activities.push({ at: p.reviewed_at, label: "Discovery-voorstel opgeslagen" });
       }
     }
     activities.sort((a, b) => (a.at < b.at ? 1 : -1));
 
-    return { candidate, vacancies, discoveryProposalIds, activities };
+    return { candidate, vacancies, discoveryProposalIds, sourcingInsights, activities };
   }
 }

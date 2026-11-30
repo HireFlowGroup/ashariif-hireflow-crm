@@ -8,7 +8,12 @@ import type {
   ListCandidatesInput,
   ListCandidatesResult,
 } from "@/features/candidates/domain";
+import type { ListCrmCandidatesInput } from "@/features/candidates/domain/crm-list.types";
 import type { RecruitmentStatus } from "@/features/candidates/domain/recruitment-status";
+import {
+  applyCrmListFilters,
+  findDuplicateCandidateGroups,
+} from "@/features/candidates/services/crm-list-filters";
 import type { CandidatesRepository } from "@/features/candidates/repositories/candidates.repository";
 import { CandidatesServiceError } from "@/features/candidates/repositories/errors";
 
@@ -43,9 +48,38 @@ export class CandidatesService {
 
   async listCrmCandidates(
     context: CandidateContext,
-    input: { vacancyId?: string; limit?: number; offset?: number; savedOnly?: boolean } = {},
+    input: ListCrmCandidatesInput = {},
   ): Promise<{ items: CandidateCrmListItem[]; total: number }> {
-    return this.repository.listCrm(context.organizationId, input);
+    const limit = input.limit ?? 200;
+    const raw = await this.repository.listCrm(context.organizationId, {
+      ...input,
+      limit: 400,
+      offset: 0,
+    });
+    const filtered = applyCrmListFilters(raw.items, input);
+    const slice = filtered.slice(input.offset ?? 0, (input.offset ?? 0) + limit);
+    return { items: slice, total: filtered.length };
+  }
+
+  async listCrmDuplicateGroups(context: CandidateContext) {
+    const { items } = await this.listCrmCandidates(context, {
+      savedOnly: true,
+      limit: 500,
+      hideUnverifiedNames: false,
+    });
+    return findDuplicateCandidateGroups(items);
+  }
+
+  async bulkUpdateRecruitmentStatus(
+    context: CandidateContext,
+    candidateIds: CandidateId[],
+    recruitmentStatus: RecruitmentStatus,
+  ): Promise<number> {
+    return this.repository.bulkUpdateRecruitmentStatus(
+      context.organizationId,
+      candidateIds,
+      recruitmentStatus,
+    );
   }
 
   async updateCandidateCrm(

@@ -1,5 +1,6 @@
 import type { CandidateMatchResult } from "@/features/candidate-matching/domain/match.types";
 import type { ProfileEvidenceAssessment } from "@/features/candidate-discovery/domain/candidate-discovery.types";
+import { isCorporateWithoutRecruitmentRole } from "@/features/candidate-discovery/services/serp-profile-sanitize";
 
 export type CandidateMatchTier = "strong_match" | "potential_match" | "needs_review";
 
@@ -39,21 +40,33 @@ export function classifyCandidateMatchTier(
   evidence: ProfileEvidenceAssessment,
   strongMinScore: number,
   potentialMinScore: number,
+  serpContext?: { candidateCurrentRole: string | null; serpBlob: string },
 ): CandidateMatchTier {
   const hasProof = evidence.hasRoleSignal && evidence.hasSecondarySignal;
 
-  if (match.matchScore >= strongMinScore && hasProof && match.breakdown.roleFit >= 15) {
-    return "strong_match";
-  }
+  let tier: CandidateMatchTier = "needs_review";
 
-  if (
+  if (match.matchScore >= strongMinScore && hasProof && match.breakdown.roleFit >= 15) {
+    tier = "strong_match";
+  } else if (
     evidence.hasRoleSignal
     && (match.matchScore >= potentialMinScore || evidence.hasSecondarySignal || match.breakdown.roleFit >= 12)
   ) {
-    return "potential_match";
+    tier = "potential_match";
   }
 
-  return "needs_review";
+  if (
+    serpContext
+    && isCorporateWithoutRecruitmentRole(serpContext.candidateCurrentRole, serpContext.serpBlob)
+  ) {
+    tier = "needs_review";
+  }
+
+  if (!evidence.hasRoleSignal || !evidence.hasSecondarySignal) {
+    tier = "needs_review";
+  }
+
+  return tier;
 }
 
 export function matchTierLabel(tier: CandidateMatchTier): string {

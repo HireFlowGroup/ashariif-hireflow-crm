@@ -61,10 +61,21 @@ export type CandidateActivityEntry = {
   label: string;
 };
 
+export type CandidateSourcingInsight = {
+  proposalId: string;
+  vacancyId: string;
+  matchScore: number | null;
+  matchTier: CandidateMatchTier | null;
+  matchRationale: string[];
+  serpTitle: string | null;
+  serpUrl: string | null;
+};
+
 export type CandidateDetailView = {
   candidate: Candidate;
   vacancies: CandidateVacancyLink[];
   discoveryProposalIds: string[];
+  sourcingInsights: CandidateSourcingInsight[];
   activities: CandidateActivityEntry[];
 };
 
