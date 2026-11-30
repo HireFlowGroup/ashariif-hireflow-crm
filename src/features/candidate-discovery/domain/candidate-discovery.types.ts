@@ -40,12 +40,18 @@ export type ParsedSerpProfile = {
   serpUrl: string;
 };
 
+export type ProfileEvidenceInformationStatus =
+  | "adequate"
+  | "insufficient_evidence"
+  | "proven_mismatch";
+
 export type ProfileEvidenceAssessment = {
   eligibleForRanking: boolean;
   hasRoleSignal: boolean;
   hasSecondarySignal: boolean;
   secondarySignals: string[];
   rejectionReason: string | null;
+  informationStatus: ProfileEvidenceInformationStatus;
 };
 
 export type CandidateMatchTier = "strong_match" | "potential_match" | "needs_review";

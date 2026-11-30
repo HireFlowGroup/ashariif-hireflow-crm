@@ -11,51 +11,47 @@ import {
 } from "@/features/candidate-discovery/services/vacancy-role-semantics.service";
 
 /**
- * Geen ranking op alléén functietitel: functiedomein + secundair bewijs verplicht.
+ * Functiedomein + secundair bewijs verplicht. Locatie alleen uit snippet (niet uit zoekopdracht).
  */
 export function assessProfileEvidence(vacancy: Vacancy, profile: ParsedSerpProfile): ProfileEvidenceAssessment {
   const semantics = resolveVacancyRoleSemantics(vacancy.title);
   const roleBlob = `${profile.serpTitle} ${profile.candidateCurrentRole ?? ""}`;
-  const secondaryBlob = `${profile.serpSnippet} ${profile.candidateCurrentRole ?? ""}`.trim();
-  const fullBlob = `${roleBlob} ${profile.serpSnippet}`;
+  const snippetBlob = profile.serpSnippet.trim();
+  const fullBlob = `${roleBlob} ${snippetBlob}`;
 
   const hasRoleSignal = hasVacancyRoleEvidenceInText(fullBlob, semantics);
 
-  const domainMismatch = hasRoleDomainMismatch(
-    `${profile.candidateCurrentRole ?? ""} ${profile.serpTitle}`,
-    vacancy.title,
-  );
+  const roleForDomainCheck = profile.candidateCurrentRole
+    ? `${profile.candidateCurrentRole} ${snippetBlob}`
+    : `${profile.serpTitle} ${snippetBlob}`;
+  const domainMismatch = hasRoleDomainMismatch(roleForDomainCheck, vacancy.title);
 
   const secondarySignals: string[] = [];
 
   if (profile.skills.length > 0) {
-    secondarySignals.push(`vaardigheid in zoekresultaat: ${profile.skills.join(", ")}`);
+    secondarySignals.push(`Vaardigheden in zoeksnippet: ${profile.skills.join(", ")}`);
   }
 
-  if (profile.location && vacancy.location) {
+  if (profile.location && vacancy.location && snippetBlob) {
     const vl = vacancy.location.toLowerCase();
     const pl = profile.location.toLowerCase();
-    if (pl.includes(vl) || vl.includes(pl)) {
-      secondarySignals.push(`locatie in zoekresultaat: ${profile.location}`);
+    if (snippetBlob.toLowerCase().includes(vl) && (pl.includes(vl) || vl.includes(pl))) {
+      secondarySignals.push(`Locatie in zoeksnippet: ${profile.location}`);
     }
   }
 
   if (profile.experienceYears != null) {
-    secondarySignals.push(`ervaring vermeld in snippet: ${profile.experienceYears} jaar`);
+    secondarySignals.push(`Ervaring in zoeksnippet: ${profile.experienceYears} jaar`);
   }
 
-  const synonymHits = [
-    ...roleSynonymsMatchingText(secondaryBlob, vacancy.title),
-    ...roleSynonymsMatchingText(roleBlob, vacancy.title),
-  ];
-  secondarySignals.push(...synonymHits);
+  const synonymHits = roleSynonymsMatchingText(`${snippetBlob} ${roleBlob}`, vacancy.title);
+  secondarySignals.push(...synonymHits.map((h) => h.replace("synoniem rol:", "Gerelateerde functie:")));
 
   if (
     profile.candidateCurrentRole
-    && profile.candidateCurrentRole.length >= 4
     && hasVacancyRoleEvidenceInText(profile.candidateCurrentRole, semantics)
   ) {
-    secondarySignals.push(`rol bevestigd in SERP-titel: ${profile.candidateCurrentRole.slice(0, 100)}`);
+    secondarySignals.push(`Functie in resultaattitel: ${profile.candidateCurrentRole.slice(0, 100)}`);
   }
 
   const uniqueSignals = [...new Set(secondarySignals)];
@@ -68,7 +64,8 @@ export function assessProfileEvidence(vacancy: Vacancy, profile: ParsedSerpProfi
       hasSecondarySignal,
       secondarySignals: uniqueSignals,
       rejectionReason:
-        "Aantoonbare rolfout: profiel deelt generieke titelwoord maar niet het vacaturefunctiedomein.",
+        "Bewezen afwijking: profiel past niet bij het functiedomein van de vacature.",
+      informationStatus: "proven_mismatch",
     };
   }
 
@@ -78,7 +75,8 @@ export function assessProfileEvidence(vacancy: Vacancy, profile: ParsedSerpProfi
       hasRoleSignal: false,
       hasSecondarySignal,
       secondarySignals: uniqueSignals,
-      rejectionReason: "Geen functiegerelateerd signaal in zoekresultaat.",
+      rejectionReason: "Onvoldoende functiebewijs in het zoekresultaat.",
+      informationStatus: "insufficient_evidence",
     };
   }
 
@@ -89,7 +87,8 @@ export function assessProfileEvidence(vacancy: Vacancy, profile: ParsedSerpProfi
       hasSecondarySignal: false,
       secondarySignals: uniqueSignals,
       rejectionReason:
-        "Onvoldoende secundair bewijs: minimaal vaardigheid, locatie, synoniem rol of ervaring in SERP vereist.",
+        "Onvoldoende aanvullend bewijs (vaardigheid, locatie in snippet, functie-synoniem of ervaring).",
+      informationStatus: "insufficient_evidence",
     };
   }
 
@@ -99,5 +98,6 @@ export function assessProfileEvidence(vacancy: Vacancy, profile: ParsedSerpProfi
     hasSecondarySignal,
     secondarySignals: uniqueSignals,
     rejectionReason: null,
+    informationStatus: "adequate",
   };
 }

@@ -7,6 +7,7 @@ import { normalizeLinkedInProfileUrl } from "@/features/candidate-discovery/serv
 import {
   sanitizeRoleFromSerp,
 } from "@/features/candidate-discovery/services/serp-profile-sanitize";
+import { literalSkillsFromVacancyTerms } from "@/features/candidate-discovery/services/serp-skill-normalization.service";
 import type { SearchResultItem } from "@/features/lead-intelligence/providers/manager/types";
 
 const LINKEDIN_TITLE_SUFFIX = /\s*[\|–-]\s*linkedin.*$/i;
@@ -64,29 +65,11 @@ function parseRoleFromTitle(title: string): string | null {
   return null;
 }
 
-function literalSkillsFromSerp(
-  serpText: string,
-  vacancySkillTerms: string[],
-): string[] {
-  const lower = serpText.toLowerCase();
-  const matched: string[] = [];
-  for (const term of vacancySkillTerms) {
-    const normalized = term.toLowerCase();
-    if (normalized.length < 3) continue;
-    if (lower.includes(normalized)) {
-      matched.push(term);
-    }
-  }
-  return [...new Set(matched)];
-}
-
-function literalLocationFromSerp(
-  snippet: string,
-  vacancyLocation: string | null,
-): string | null {
-  if (!vacancyLocation) return null;
+function literalLocationFromSerp(snippet: string, vacancyLocation: string | null): string | null {
+  if (!vacancyLocation || !snippet.trim()) return null;
   const loc = vacancyLocation.toLowerCase();
-  if (snippet.toLowerCase().includes(loc)) {
+  const body = snippet.toLowerCase();
+  if (body.includes(loc)) {
     return vacancyLocation;
   }
   return null;
@@ -156,8 +139,8 @@ export function parseSerpToCandidateProfile(input: ParseSerpProfileInput): Parse
     urlCheck.value.normalizedUrl,
   );
   const roleFromTitle = sanitizeRoleFromSerp(parseRoleFromTitle(serpTitle), serpTitle);
-  const location = literalLocationFromSerp(serpBlob, input.vacancyLocation);
-  const skills = literalSkillsFromSerp(serpBlob, input.vacancySkillTerms);
+  const location = literalLocationFromSerp(serpSnippet, input.vacancyLocation);
+  const skills = literalSkillsFromVacancyTerms(serpBlob, input.vacancySkillTerms);
   const experienceYears = parseExperienceYears(serpSnippet);
   const currentEmployer = parseEmployerFromRole(roleFromTitle, serpSnippet, serpTitle);
   const relevantExperience = parseRelevantExperience(serpSnippet, experienceYears);

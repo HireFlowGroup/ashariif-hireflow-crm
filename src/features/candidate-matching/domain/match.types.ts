@@ -86,7 +86,10 @@ export const candidateMatchResultSchema = z.object({
   salaryExpectation: z.string(),
   availability: z.string(),
   missingInfo: z.array(z.string()),
+  /** Betrouwbaarheid van het beschikbare bewijs (SERP), los van matchscore. */
   confidence: z.number().min(0).max(1),
+  /** Volledigheid van profielvelden in de bron (niet automatisch = slechte match). */
+  profileCompleteness: z.number().min(0).max(1).optional(),
 });
 
 export type CandidateMatchResult = z.infer<typeof candidateMatchResultSchema>;

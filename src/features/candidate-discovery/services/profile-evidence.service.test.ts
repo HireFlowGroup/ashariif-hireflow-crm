@@ -58,6 +58,6 @@ describe("assessProfileEvidence", () => {
   it("accepts role plus skill evidence in snippet", () => {
     const result = assessProfileEvidence(vacancy, baseProfile);
     expect(result.eligibleForRanking).toBe(true);
-    expect(result.secondarySignals.some((s) => s.includes("vaardigheid"))).toBe(true);
+    expect(result.secondarySignals.some((s) => s.toLowerCase().includes("vaardig"))).toBe(true);
   });
 });

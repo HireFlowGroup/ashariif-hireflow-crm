@@ -7,6 +7,10 @@ import {
   isAllowedStandaloneSearchTerm,
   resolveVacancyRoleSemantics,
 } from "@/features/candidate-discovery/services/vacancy-role-semantics.service";
+import {
+  dedupeOverlappingTerms,
+  extractSkillPhrasesFromText,
+} from "@/features/candidate-discovery/services/serp-skill-normalization.service";
 
 const SKILL_STOP = new Set([
   "jaar",
@@ -45,8 +49,13 @@ function extractSkillTerms(vacancy: Vacancy): string[] {
     if (match[0]) phrases.push(match[0]);
   }
 
-  const unique = new Set<string>([...phrases, ...tokens.slice(0, 12)]);
-  return [...unique].slice(0, 6);
+  const unique = dedupeOverlappingTerms([
+    ...extractSkillPhrasesFromText(blob),
+    ...phrases,
+    ...tokens.slice(0, 12),
+  ]).filter((t) => !GENERIC_TITLE_MODIFIERS.has(t.toLowerCase()));
+
+  return unique.slice(0, 6);
 }
 
 function quoteIfNeeded(term: string): string {

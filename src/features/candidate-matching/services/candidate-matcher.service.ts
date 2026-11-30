@@ -10,6 +10,7 @@ import {
   hasVacancyRoleEvidenceInText,
   resolveVacancyRoleSemantics,
 } from "@/features/candidate-discovery/services/vacancy-role-semantics.service";
+import { dedupeOverlappingTerms } from "@/features/candidate-discovery/services/serp-skill-normalization.service";
 
 const STOP_WORDS = new Set([
   "de",
@@ -59,6 +60,7 @@ export type CandidateMatchOptions = {
   treatUnknownAsZero?: boolean;
   /** Confidence alleen op bewijs (discovery); niet op matchScore. */
   evidenceBasedConfidence?: boolean;
+  profileCompleteness?: number;
 };
 
 function overlapRatio(
@@ -138,15 +140,15 @@ function scoreSkillsFit(
   for (const token of [...requirementTokens]) {
     if (GENERIC_TITLE_MODIFIERS.has(token)) requirementTokens.delete(token);
   }
-  const candidateSkills = (candidate.skills ?? []).map((s) => s.toLowerCase());
+  const normalizedCandidateSkills = dedupeOverlappingTerms(candidate.skills ?? []);
   const candidateTokens = uniqueTokens([
-    ...candidateSkills,
+    ...normalizedCandidateSkills,
     candidate.summary ?? "",
     candidate.candidateCurrentRole ?? "",
   ]);
 
   const matched: string[] = [];
-  for (const skill of candidate.skills ?? []) {
+  for (const skill of normalizedCandidateSkills) {
     const lower = skill.toLowerCase();
     if (
       requirementText.toLowerCase().includes(lower)
@@ -155,22 +157,23 @@ function scoreSkillsFit(
       matched.push(skill);
     }
   }
+  const dedupedMatched = dedupeOverlappingTerms(matched);
 
   const missing: string[] = [];
   for (const token of requirementTokens) {
     if (token.length < 4) continue;
     const found =
       candidateTokens.has(token)
-      || candidateSkills.some((s) => s.includes(token) || token.includes(s));
+      || normalizedCandidateSkills.some((s) => s.toLowerCase().includes(token) || token.includes(s.toLowerCase()));
     if (!found && missing.length < 5) missing.push(token);
   }
 
   const ratio = overlapRatio(requirementTokens, candidateTokens, treatUnknownAsZero);
-  const skillBoost = Math.min(14, matched.length * 3);
-  const explicitMatchBoost = matched.length >= 2 ? 6 : 0;
+  const skillBoost = Math.min(14, dedupedMatched.length * 4);
+  const explicitMatchBoost = dedupedMatched.length >= 2 ? 5 : 0;
   return {
-    score: Math.round(Math.min(30, ratio * 18 + skillBoost + explicitMatchBoost)),
-    matched,
+    score: Math.round(Math.min(30, ratio * 16 + skillBoost + explicitMatchBoost)),
+    matched: dedupedMatched,
     missing,
   };
 }
@@ -201,7 +204,14 @@ function scoreExperienceFit(
   const actual = candidate.experienceYears ?? null;
 
   if (actual === null) return treatUnknownAsZero ? 0 : 8;
-  if (required === null) return treatUnknownAsZero ? 0 : 8;
+  if (required === null) {
+    if (treatUnknownAsZero && actual != null) {
+      if (actual >= 5) return 12;
+      if (actual >= 2) return 8;
+      return 5;
+    }
+    return treatUnknownAsZero ? 0 : 8;
+  }
   if (actual >= required) return 15;
   if (actual >= required - 1) return 11;
   if (actual >= required - 2) return 7;
@@ -345,6 +355,9 @@ export function computeCandidateMatch(
     availability: candidate.availability?.trim() || "Niet opgegeven — navragen",
     missingInfo,
     confidence,
+    ...(options?.profileCompleteness != null
+      ? { profileCompleteness: options.profileCompleteness }
+      : {}),
   });
 }
 

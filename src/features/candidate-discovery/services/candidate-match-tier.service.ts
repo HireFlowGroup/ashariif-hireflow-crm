@@ -23,6 +23,7 @@ export function isDemonstrablyIrrelevantProfile(input: {
   const vacancyLower = input.vacancyTitle.toLowerCase();
 
   if (input.evidence.hasRoleSignal) return false;
+  if (input.evidence.informationStatus === "proven_mismatch") return true;
 
   const vacancyWordHit = vacancyLower
     .split(/\s+/)
@@ -40,32 +41,50 @@ export function classifyCandidateMatchTier(
   evidence: ProfileEvidenceAssessment,
   strongMinScore: number,
   potentialMinScore: number,
-  serpContext?: { candidateCurrentRole: string | null; serpBlob: string; vacancyTitle: string },
+  serpContext?: {
+    candidateCurrentRole: string | null;
+    serpBlob: string;
+    vacancyTitle: string;
+    evidenceConfidence: number;
+    profileCompleteness: number;
+  },
 ): CandidateMatchTier {
-  const hasProof = evidence.hasRoleSignal && evidence.hasSecondarySignal;
-
   let tier: CandidateMatchTier = "needs_review";
 
-  if (match.matchScore >= strongMinScore && hasProof && match.breakdown.roleFit >= 15) {
-    tier = "strong_match";
-  } else if (
-    evidence.hasRoleSignal
-    && (match.matchScore >= potentialMinScore || evidence.hasSecondarySignal || match.breakdown.roleFit >= 12)
-  ) {
-    tier = "potential_match";
-  }
-
-  if (
-    serpContext?.candidateCurrentRole
+  const domainMismatch =
+    serpContext?.candidateCurrentRole != null
     && hasRoleDomainMismatch(
       `${serpContext.candidateCurrentRole} ${serpContext.serpBlob}`,
       serpContext.vacancyTitle,
-    )
+    );
+
+  const roleStrong =
+    match.breakdown.roleFit >= 18
+    && evidence.hasRoleSignal
+    && evidence.hasSecondarySignal;
+
+  const canBeStrong =
+    match.matchScore >= strongMinScore
+    && roleStrong
+    && match.breakdown.skillsFit >= 10
+    && (serpContext?.evidenceConfidence ?? 0) >= 0.55
+    && (serpContext?.profileCompleteness ?? 0) >= 0.48
+    && evidence.informationStatus === "adequate"
+    && !domainMismatch;
+
+  if (canBeStrong) {
+    tier = "strong_match";
+  } else if (
+    evidence.hasRoleSignal
+    && !domainMismatch
   ) {
-    tier = "needs_review";
+    const potential =
+      match.matchScore >= potentialMinScore
+      || (match.breakdown.roleFit >= 12 && evidence.hasSecondarySignal);
+    if (potential) tier = "potential_match";
   }
 
-  if (!evidence.hasRoleSignal || !evidence.hasSecondarySignal) {
+  if (domainMismatch || !evidence.hasRoleSignal || !evidence.hasSecondarySignal) {
     tier = "needs_review";
   }
 
@@ -80,5 +99,16 @@ export function matchTierLabel(tier: CandidateMatchTier): string {
       return "Potential match";
     default:
       return "Needs review";
+  }
+}
+
+export function matchTierLabelNl(tier: CandidateMatchTier): string {
+  switch (tier) {
+    case "strong_match":
+      return "Sterke match";
+    case "potential_match":
+      return "Potentiële match";
+    default:
+      return "Handmatig beoordelen";
   }
 }

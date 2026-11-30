@@ -54,7 +54,7 @@ describe("rankCandidateDiscoveryResults", () => {
     for (const proposal of ranked.proposals) {
       expect(proposal.matchTier).toBeTruthy();
       expect(proposal.matchRationale.length).toBeGreaterThan(0);
-      expect(proposal.matchRationale[0]).toMatch(/Categorie:/);
+      expect(proposal.matchRationale[0]).toMatch(/Beoordeling:/);
       expect(proposal.sourceProvider).toBeTruthy();
     }
     expect(ranked.duplicateUrlCount).toBeGreaterThanOrEqual(1);

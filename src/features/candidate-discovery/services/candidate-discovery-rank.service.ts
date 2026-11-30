@@ -2,7 +2,6 @@ import { getCandidateDiscoveryConfig } from "@/features/candidate-discovery/conf
 import type {
   CandidateDiscoveryRankOutcome,
   CandidateDiscoverySearchOutcome,
-  ParsedSerpProfile,
   RankedCandidateProposal,
 } from "@/features/candidate-discovery/domain/candidate-discovery.types";
 import { computeCandidateMatch } from "@/features/candidate-matching/services/candidate-matcher.service";
@@ -10,48 +9,73 @@ import type { Vacancy } from "@/features/vacancies/domain";
 import {
   classifyCandidateMatchTier,
   isDemonstrablyIrrelevantProfile,
+  matchTierLabelNl,
 } from "@/features/candidate-discovery/services/candidate-match-tier.service";
 import { parseSerpToCandidateProfile } from "@/features/candidate-discovery/services/serp-to-candidate-profile.parser";
 import { assessProfileEvidence } from "@/features/candidate-discovery/services/profile-evidence.service";
 import type { CandidateDiscoveryQueryPlan } from "@/features/candidate-discovery/domain/candidate-discovery.types";
-import { computeEvidenceConfidence } from "@/features/candidate-discovery/services/match-evidence-confidence.service";
+import {
+  computeEvidenceConfidence,
+  computeProfileCompleteness,
+} from "@/features/candidate-discovery/services/match-evidence-confidence.service";
+import type { CandidateMatchResult } from "@/features/candidate-matching/domain/match.types";
+import type { ProfileEvidenceAssessment } from "@/features/candidate-discovery/domain/candidate-discovery.types";
+import type { ParsedSerpProfile } from "@/features/candidate-discovery/domain/candidate-discovery.types";
+import type { CandidateMatchTier } from "@/features/candidate-discovery/services/candidate-match-tier.service";
 
-const STRONG_MIN_SCORE = 52;
+const STRONG_MIN_SCORE = 63;
 const POTENTIAL_MIN_SCORE = 28;
 
 const TIER_ORDER = { strong_match: 0, potential_match: 1, needs_review: 2 } as const;
 
-function buildMatchRationale(
-  profile: ParsedSerpProfile,
-  evidence: ReturnType<typeof assessProfileEvidence>,
-  match: ReturnType<typeof computeCandidateMatch>,
-  tier: ReturnType<typeof classifyCandidateMatchTier>,
-): string[] {
+function buildMatchRationale(input: {
+  profile: ParsedSerpProfile;
+  evidence: ProfileEvidenceAssessment;
+  match: CandidateMatchResult;
+  tier: CandidateMatchTier;
+  profileCompleteness: number;
+}): string[] {
+  const { profile, evidence, match, tier, profileCompleteness } = input;
   const lines: string[] = [];
 
+  lines.push(`Beoordeling: ${matchTierLabelNl(tier)} — u bepaalt de uiteindelijke selectie.`);
   lines.push(
-    `Categorie: ${tier} — match ${match.matchScore}/100, confidence ${match.confidence} (rol ${match.breakdown.roleFit}/25, skills ${match.breakdown.skillsFit}/30, locatie ${match.breakdown.locationFit}/15, ervaring ${match.breakdown.experienceFit}/15, salaris ${match.breakdown.salaryFit}/15).`,
+    `Matchscore: ${match.matchScore}/100 (functie ${match.breakdown.roleFit}/25, vaardigheden ${match.breakdown.skillsFit}/30, locatie ${match.breakdown.locationFit}/15, ervaring ${match.breakdown.experienceFit}/15, salaris ${match.breakdown.salaryFit}/15).`,
+  );
+  lines.push(
+    `Betrouwbaarheid bewijs: ${(match.confidence * 100).toFixed(0)}% — gebaseerd op wat in het zoekresultaat staat.`,
+  );
+  lines.push(
+    `Profielcompleetheid: ${(profileCompleteness * 100).toFixed(0)}% — ontbrekende velden betekenen niet automatisch afwijzing.`,
   );
 
-  for (const signal of evidence.secondarySignals) {
-    lines.push(`Bewijs: ${signal}.`);
+  if (evidence.informationStatus === "proven_mismatch") {
+    lines.push("Bewezen afwijking: functie past niet bij deze vacature.");
+  } else if (evidence.informationStatus === "insufficient_evidence") {
+    lines.push("Onvoldoende informatie in bron — handmatig verifiëren.");
   }
 
-  if (profile.currentEmployer) {
-    lines.push(`Werkgever (SERP): ${profile.currentEmployer}.`);
+  for (const signal of evidence.secondarySignals) {
+    lines.push(signal.endsWith(".") ? signal : `${signal}.`);
   }
+
   if (profile.relevantExperience) {
-    lines.push(`Ervaring (SERP): ${profile.relevantExperience}`);
+    lines.push(`Ervaring (snippet): ${profile.relevantExperience}`);
   }
 
   if (match.strongPoints.length > 0) {
-    lines.push(...match.strongPoints.slice(0, 3).map((p) => `Sterk punt: ${p}`));
+    lines.push(...match.strongPoints.slice(0, 2).map((p) => `Pluspunt: ${p}`));
   }
   if (match.risks.length > 0) {
     lines.push(...match.risks.slice(0, 2).map((r) => `Let op: ${r}`));
   }
   if (profile.unknownFields.length > 0) {
-    lines.push(`Onbekend in bron (niet bestraft): ${profile.unknownFields.join(", ")}.`);
+    const readable = profile.unknownFields.filter((f) =>
+      ["location", "experienceYears", "skills", "summary", "salary", "availability"].includes(f),
+    );
+    if (readable.length > 0) {
+      lines.push(`Nog niet zichtbaar in bron: ${readable.join(", ")}.`);
+    }
   }
 
   return lines;
@@ -77,8 +101,8 @@ export function rankCandidateDiscoveryResults(input: RankDiscoveryInput): Candid
 
   const scored: Array<{
     profile: ParsedSerpProfile;
-    match: ReturnType<typeof computeCandidateMatch>;
-    tier: ReturnType<typeof classifyCandidateMatchTier>;
+    match: CandidateMatchResult;
+    tier: CandidateMatchTier;
     rationale: string[];
     sourceQuery: string;
     providerId: string | null;
@@ -118,6 +142,8 @@ export function rankCandidateDiscoveryResults(input: RankDiscoveryInput): Candid
       continue;
     }
 
+    const profileCompleteness = computeProfileCompleteness(profile);
+
     const matchInput = {
       firstName: profile.firstName,
       lastName: profile.lastName,
@@ -134,22 +160,27 @@ export function rankCandidateDiscoveryResults(input: RankDiscoveryInput): Candid
     const baseMatch = computeCandidateMatch(input.vacancy, matchInput, {
       treatUnknownAsZero: true,
       evidenceBasedConfidence: true,
+      profileCompleteness,
     });
-    const match = {
+    const match: CandidateMatchResult = {
       ...baseMatch,
       confidence: computeEvidenceConfidence(profile, evidence),
+      profileCompleteness,
     };
+
     const tier = classifyCandidateMatchTier(match, evidence, STRONG_MIN_SCORE, POTENTIAL_MIN_SCORE, {
       candidateCurrentRole: profile.candidateCurrentRole,
       serpBlob: `${profile.serpTitle} ${profile.serpSnippet}`,
       vacancyTitle: input.vacancy.title,
+      evidenceConfidence: match.confidence,
+      profileCompleteness,
     });
 
     if (match.matchScore < POTENTIAL_MIN_SCORE && tier === "needs_review" && !evidence.hasRoleSignal) {
       belowMinScoreCount += 1;
     }
 
-    const rationale = buildMatchRationale(profile, evidence, match, tier);
+    const rationale = buildMatchRationale({ profile, evidence, match, tier, profileCompleteness });
 
     scored.push({
       profile,
@@ -167,7 +198,7 @@ export function rankCandidateDiscoveryResults(input: RankDiscoveryInput): Candid
     if (b.match.matchScore !== a.match.matchScore) {
       return b.match.matchScore - a.match.matchScore;
     }
-    return b.match.breakdown.skillsFit - a.match.breakdown.skillsFit;
+    return b.match.confidence - a.match.confidence;
   });
 
   const proposals: RankedCandidateProposal[] = scored.slice(0, maxCandidates).map((row, index) => ({
