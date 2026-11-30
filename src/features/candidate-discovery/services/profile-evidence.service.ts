@@ -53,17 +53,29 @@ export function assessProfileEvidence(vacancy: Vacancy, profile: ParsedSerpProfi
     secondarySignals.push(`ervaring vermeld in snippet: ${profile.experienceYears} jaar`);
   }
 
-  const synonymHits = roleSynonymsMatchingText(secondaryBlob, vacancy.title);
+  const synonymHits = [
+    ...roleSynonymsMatchingText(secondaryBlob, vacancy.title),
+    ...roleSynonymsMatchingText(roleBlob, vacancy.title),
+  ];
   secondarySignals.push(...synonymHits);
 
-  const hasSecondarySignal = secondarySignals.length > 0;
+  if (
+    profile.candidateCurrentRole
+    && profile.candidateCurrentRole.length >= 4
+    && vacancyTokens.some((token) => profile.candidateCurrentRole!.toLowerCase().includes(token))
+  ) {
+    secondarySignals.push(`rol bevestigd in SERP-titel: ${profile.candidateCurrentRole.slice(0, 100)}`);
+  }
+
+  const uniqueSignals = [...new Set(secondarySignals)];
+  const hasSecondarySignal = uniqueSignals.length > 0;
 
   if (!hasRoleSignal) {
     return {
       eligibleForRanking: false,
       hasRoleSignal: false,
       hasSecondarySignal,
-      secondarySignals,
+      secondarySignals: uniqueSignals,
       rejectionReason: "Geen functiegerelateerd signaal in zoekresultaat.",
     };
   }
@@ -73,7 +85,7 @@ export function assessProfileEvidence(vacancy: Vacancy, profile: ParsedSerpProfi
       eligibleForRanking: false,
       hasRoleSignal: true,
       hasSecondarySignal: false,
-      secondarySignals,
+      secondarySignals: uniqueSignals,
       rejectionReason:
         "Onvoldoende secundair bewijs: minimaal vaardigheid, locatie, synoniem rol of ervaring in SERP vereist.",
     };
@@ -83,7 +95,7 @@ export function assessProfileEvidence(vacancy: Vacancy, profile: ParsedSerpProfi
     eligibleForRanking: true,
     hasRoleSignal,
     hasSecondarySignal,
-    secondarySignals,
+    secondarySignals: uniqueSignals,
     rejectionReason: null,
   };
 }
