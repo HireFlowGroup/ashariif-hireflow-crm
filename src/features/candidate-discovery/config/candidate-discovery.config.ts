@@ -3,15 +3,30 @@ const parsePositiveInt = (value: string | undefined, fallback: number): number =
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 };
 
-/** Candidate Discovery — safe-by-default; geen DB/API in fase 1. */
+const QUERY_HARD_CAP = 20;
+
+/** Candidate Discovery — configureerbaar API-budget; geen onbeperkte runs. */
 export function getCandidateDiscoveryConfig() {
+  const maxQueriesRequested = parsePositiveInt(process.env.CANDIDATE_DISCOVERY_MAX_QUERIES, 12);
+  const maxProviderCalls = parsePositiveInt(
+    process.env.CANDIDATE_DISCOVERY_MAX_PROVIDER_CALLS_PER_RUN,
+    Math.min(12, maxQueriesRequested),
+  );
+
   return {
     enabled: process.env.CANDIDATE_DISCOVERY_ENABLED !== "false",
-    maxCandidates: parsePositiveInt(process.env.CANDIDATE_DISCOVERY_MAX_CANDIDATES, 5),
-    maxQueries: Math.min(3, parsePositiveInt(process.env.CANDIDATE_DISCOVERY_MAX_QUERIES, 3)),
-    maxResultsPerQuery: parsePositiveInt(process.env.CANDIDATE_DISCOVERY_MAX_RESULTS_PER_QUERY, 8),
-    minMatchScore: parsePositiveInt(process.env.CANDIDATE_DISCOVERY_MIN_MATCH_SCORE, 45),
-    runTimeoutMs: parsePositiveInt(process.env.CANDIDATE_DISCOVERY_RUN_TIMEOUT_MS, 45_000),
+    targetCandidateCount: parsePositiveInt(process.env.CANDIDATE_DISCOVERY_TARGET_COUNT, 25),
+    maxCandidates: parsePositiveInt(process.env.CANDIDATE_DISCOVERY_MAX_CANDIDATES, 30),
+    maxQueries: Math.min(QUERY_HARD_CAP, maxQueriesRequested, maxProviderCalls),
+    maxResultsPerQuery: Math.min(
+      10,
+      parsePositiveInt(process.env.CANDIDATE_DISCOVERY_MAX_RESULTS_PER_QUERY, 10),
+    ),
+    maxProviderCallsPerRun: maxProviderCalls,
+    minMatchScore: parsePositiveInt(process.env.CANDIDATE_DISCOVERY_MIN_MATCH_SCORE, 38),
+    runTimeoutMs: parsePositiveInt(process.env.CANDIDATE_DISCOVERY_RUN_TIMEOUT_MS, 120_000),
+    preferredSearchProvider:
+      (process.env.CANDIDATE_DISCOVERY_SEARCH_PROVIDER ?? "serpapi").trim().toLowerCase() || "serpapi",
     linkedInProfileSiteConstraint: "site:linkedin.com/in",
   } as const;
 }

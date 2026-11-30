@@ -28,9 +28,14 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   try {
     const result = await executeCandidateSourcingRun(context, parsed.data);
+    const budget =
+      result.run.providerMeta?.budget && typeof result.run.providerMeta.budget === "object"
+        ? result.run.providerMeta.budget
+        : null;
     return NextResponse.json({
       run: result.run,
       proposals: result.proposals,
+      budget,
     });
   } catch (error) {
     if (error instanceof CandidateDiscoveryError) {

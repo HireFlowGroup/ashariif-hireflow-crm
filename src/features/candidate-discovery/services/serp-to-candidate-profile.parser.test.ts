@@ -38,6 +38,20 @@ describe("parseSerpToCandidateProfile", () => {
     expect(profile!.unknownFields).toContain("firstName");
   });
 
+  it("extracts employer from role segment", () => {
+    const profile = parseSerpToCandidateProfile({
+      item: {
+        title: "Jan de Vries - Corporate Recruiter bij Stichting X | LinkedIn",
+        url: "https://www.linkedin.com/in/jan-devries",
+        description: "5 jaar ervaring in recruitment.",
+      },
+      vacancySkillTerms: ["recruitment"],
+      vacancyLocation: "Rotterdam",
+    });
+    expect(profile?.currentEmployer).toMatch(/Stichting X/);
+    expect(profile?.relevantExperience).toBeTruthy();
+  });
+
   it("returns null for non-profile urls", () => {
     const profile = parseSerpToCandidateProfile({
       item: {

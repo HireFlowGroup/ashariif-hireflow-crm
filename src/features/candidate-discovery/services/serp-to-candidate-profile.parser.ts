@@ -79,6 +79,42 @@ function parseExperienceYears(snippet: string): number | null {
   return Number.isFinite(years) ? years : null;
 }
 
+const EMPLOYER_BIJ = /\b(?:bij|at|@)\s+(.+?)(?:\s*[\|–-]\s*linkedin|\s*$)/i;
+
+function parseEmployerFromRole(role: string | null, snippet: string, title: string): string | null {
+  if (role) {
+    const bijMatch = role.match(/\b(?:bij|at|@)\s+(.+)/i);
+    if (bijMatch?.[1]) {
+      return bijMatch[1].replace(/\s*[\|–-]\s*.*$/i, "").trim().slice(0, 160) || null;
+    }
+  }
+
+  const titleMatch = title.match(EMPLOYER_BIJ);
+  if (titleMatch?.[1]) {
+    return titleMatch[1].trim().slice(0, 160) || null;
+  }
+
+  const snippetMatch = snippet.match(/\b(?:werkzaam bij|werkt bij|working at)\s+([^.;|]+)/i);
+  if (snippetMatch?.[1]) {
+    return snippetMatch[1].trim().slice(0, 160) || null;
+  }
+
+  return null;
+}
+
+function parseRelevantExperience(snippet: string, experienceYears: number | null): string | null {
+  if (!snippet.trim()) return null;
+
+  const sentence = snippet
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .find((s) => /ervaring|experience|jaar|years|recruit|talent|werving/i.test(s));
+
+  if (sentence) return sentence.slice(0, 240);
+  if (experienceYears != null) return `${experienceYears} jaar ervaring vermeld in zoeksnippet.`;
+  return snippet.slice(0, 200).trim() || null;
+}
+
 export type ParseSerpProfileInput = {
   item: SearchResultItem;
   vacancySkillTerms: string[];
@@ -100,16 +136,20 @@ export function parseSerpToCandidateProfile(input: ParseSerpProfileInput): Parse
   const location = literalLocationFromSerp(serpBlob, input.vacancyLocation);
   const skills = literalSkillsFromSerp(serpBlob, input.vacancySkillTerms);
   const experienceYears = parseExperienceYears(serpSnippet);
+  const currentEmployer = parseEmployerFromRole(roleFromTitle, serpSnippet, serpTitle);
+  const relevantExperience = parseRelevantExperience(serpSnippet, experienceYears);
 
   const unknownFields: CandidateDiscoveryUnknownField[] = [];
   if (nameUnknown) {
     unknownFields.push("firstName", "lastName");
   }
   if (!roleFromTitle) unknownFields.push("candidateCurrentRole");
+  if (!currentEmployer) unknownFields.push("currentEmployer");
   if (!location) unknownFields.push("location");
   if (!serpSnippet) unknownFields.push("summary");
   if (skills.length === 0) unknownFields.push("skills");
   if (experienceYears === null) unknownFields.push("experienceYears");
+  if (!relevantExperience) unknownFields.push("relevantExperience");
   unknownFields.push("salary", "email", "phone", "availability");
 
   return {
@@ -117,7 +157,9 @@ export function parseSerpToCandidateProfile(input: ParseSerpProfileInput): Parse
     firstName,
     lastName,
     candidateCurrentRole: roleFromTitle,
+    currentEmployer,
     location,
+    relevantExperience,
     summary: serpSnippet || null,
     skills,
     experienceYears,

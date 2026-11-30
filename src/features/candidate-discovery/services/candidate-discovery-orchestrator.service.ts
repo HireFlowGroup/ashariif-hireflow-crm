@@ -12,8 +12,9 @@ import { getCandidateDiscoveryConfig } from "@/features/candidate-discovery/conf
 import { CandidateDiscoveryError } from "@/features/candidate-discovery/domain/candidate-discovery.errors";
 import { createCandidateDiscoveryRepository } from "@/features/candidate-discovery/create-candidate-discovery-repository";
 import { rankCandidateDiscoveryResults } from "@/features/candidate-discovery/services/candidate-discovery-rank.service";
+import { buildCandidateSourcingBudgetSnapshot } from "@/features/candidate-discovery/services/candidate-discovery-budget";
 import {
-  createProviderManagerSearchExecutor,
+  createCandidateSourcingSearchExecutor,
   runCandidateDiscoverySearch,
 } from "@/features/candidate-discovery/services/candidate-discovery-search.service";
 import { buildCandidateSourcingQueryPlan } from "@/features/candidate-discovery/services/candidate-sourcing-query-builder.service";
@@ -62,10 +63,14 @@ export async function executeCandidateSourcingRun(
   });
 
   try {
-    const executor = await createProviderManagerSearchExecutor();
+    const executor = await createCandidateSourcingSearchExecutor();
     const searchOutcome = await runCandidateDiscoverySearch({
       queries: queryPlan.queries,
       executor,
+    });
+    const budget = buildCandidateSourcingBudgetSnapshot({
+      queriesPlanned: queryPlan.queries.length,
+      attempts: searchOutcome.attempts,
     });
 
     if (searchOutcome.allQueriesFailed) {
@@ -110,6 +115,7 @@ export async function executeCandidateSourcingRun(
       providerMeta: {
         queriesExecuted: searchOutcome.attempts.length,
         rawItems: searchOutcome.items.length,
+        budget,
       },
       proposalCount: inserted.length,
       belowThresholdCount: rankOutcome.belowMinScoreCount,

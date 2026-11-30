@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { ExternalLink, Loader2, Save, Search, Sparkles } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ExternalLink, Loader2, Save, Search, Sparkles, ArrowDownAZ, ArrowUpDown } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,12 +16,24 @@ type VacancyOption = {
   location: string | null;
 };
 
+type BudgetSnapshot = {
+  targetCandidateCount: number;
+  maxCandidates: number;
+  maxProviderCallsPerRun: number;
+  providerCallsUsed: number;
+  successfulProviderCalls: number;
+  estimatedResultsFetched: number;
+  preferredSearchProvider: string;
+};
+
 type Proposal = {
   id: string;
   firstName: string;
   lastName: string;
   candidateCurrentRole: string | null;
+  currentEmployer: string | null;
   location: string | null;
+  relevantExperience: string | null;
   linkedinUrl: string;
   matchScore: number;
   matchRationale: string[];
@@ -30,6 +42,7 @@ type Proposal = {
   matchMissingInfo: string[];
   sourceProvider: string | null;
   sourceQuery: string | null;
+  approvalStatus?: string;
   createdAt: string;
 };
 
@@ -40,39 +53,65 @@ type RunMeta = {
   searchAttempts?: Array<{ query: string; success: boolean; resultCount: number; providerId?: string }>;
 };
 
+type SortKey = "match" | "name" | "location";
+
 export function CandidateSourcingClient() {
   const [vacancies, setVacancies] = useState<VacancyOption[]>([]);
   const [vacancyId, setVacancyId] = useState("");
   const [jobTitle, setJobTitle] = useState("");
-  const [additionalTitles, setAdditionalTitles] = useState("");
+  const [additionalTitles, setAdditionalTitles] = useState("Talent Acquisition Specialist");
   const [location, setLocation] = useState("Rotterdam");
-  const [skills, setSkills] = useState("");
+  const [skills, setSkills] = useState("recruitment, talent acquisition");
   const [industry, setIndustry] = useState("");
   const [keywords, setKeywords] = useState("");
   const [instructions, setInstructions] = useState("");
   const [loading, setLoading] = useState(false);
+  const [bulkSaving, setBulkSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [run, setRun] = useState<RunMeta | null>(null);
+  const [budget, setBudget] = useState<BudgetSnapshot | null>(null);
   const [proposals, setProposals] = useState<Proposal[]>([]);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [draftByProposal, setDraftByProposal] = useState<Record<string, string>>({});
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [sortKey, setSortKey] = useState<SortKey>("match");
+  const [sortAsc, setSortAsc] = useState(false);
+  const [minScore, setMinScore] = useState(0);
+  const [filterText, setFilterText] = useState("");
+  const [onlyWithLocation, setOnlyWithLocation] = useState(false);
 
   useEffect(() => {
     void (async () => {
       const res = await fetch("/api/vacancies?status=open&limit=50");
       if (!res.ok) return;
-      const payload = (await res.json()) as { vacancies?: Array<{ id: string; title: string; location: string | null }> };
+      const payload = (await res.json()) as { vacancies?: VacancyOption[] };
       const rows = payload.vacancies ?? [];
       setVacancies(rows);
-      if (rows[0]) setVacancyId(rows[0].id);
+      if (rows[0]) {
+        setVacancyId(rows[0].id);
+        setJobTitle(rows[0].title);
+        if (rows[0].location) setLocation(rows[0].location);
+      }
     })();
   }, []);
+
+  const onVacancyChange = (id: string) => {
+    setVacancyId(id);
+    const v = vacancies.find((row) => row.id === id);
+    if (v) {
+      setJobTitle(v.title);
+      if (v.location) setLocation(v.location);
+    }
+  };
 
   const runSearch = useCallback(async () => {
     setLoading(true);
     setError(null);
     setProposals([]);
     setRun(null);
-  setDraftByProposal({});
+    setBudget(null);
+    setDraftByProposal({});
+    setSelected(new Set());
 
     try {
       const res = await fetch("/api/candidates/sourcing/search", {
@@ -104,6 +143,7 @@ export function CandidateSourcingClient() {
         return;
       }
       setRun(payload.run);
+      setBudget(payload.budget ?? null);
       setProposals(payload.proposals ?? []);
     } catch {
       setError("Netwerkfout bij zoeken.");
@@ -111,6 +151,59 @@ export function CandidateSourcingClient() {
       setLoading(false);
     }
   }, [vacancyId, jobTitle, additionalTitles, location, skills, industry, keywords, instructions]);
+
+  const filteredProposals = useMemo(() => {
+    const q = filterText.trim().toLowerCase();
+    let rows = proposals.filter((p) => p.matchScore >= minScore);
+    if (onlyWithLocation) rows = rows.filter((p) => Boolean(p.location));
+    if (q) {
+      rows = rows.filter((p) => {
+        const blob = [
+          p.firstName,
+          p.lastName,
+          p.candidateCurrentRole,
+          p.currentEmployer,
+          p.location,
+          p.relevantExperience,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        return blob.includes(q);
+      });
+    }
+  rows.sort((a, b) => {
+      if (sortKey === "match") {
+        return sortAsc ? a.matchScore - b.matchScore : b.matchScore - a.matchScore;
+      }
+      if (sortKey === "name") {
+        const an = `${a.lastName} ${a.firstName}`;
+        const bn = `${b.lastName} ${b.firstName}`;
+        return sortAsc ? an.localeCompare(bn) : bn.localeCompare(an);
+      }
+      const al = a.location ?? "";
+      const bl = b.location ?? "";
+      return sortAsc ? al.localeCompare(bl) : bl.localeCompare(al);
+    });
+    return rows;
+  }, [proposals, minScore, filterText, onlyWithLocation, sortKey, sortAsc]);
+
+  const toggleSelect = (id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    if (selected.size === filteredProposals.length) {
+      setSelected(new Set());
+      return;
+    }
+    setSelected(new Set(filteredProposals.map((p) => p.id)));
+  };
 
   const saveProposal = async (proposalId: string) => {
     const res = await fetch(`/api/candidates/sourcing/proposals/${proposalId}/save`, { method: "POST" });
@@ -120,8 +213,38 @@ export function CandidateSourcingClient() {
       return;
     }
     setProposals((prev) =>
-      prev.map((p) => (p.id === proposalId ? { ...p, matchRationale: [...p.matchRationale, "Opgeslagen in CRM."] } : p)),
+      prev.map((p) => (p.id === proposalId ? { ...p, approvalStatus: "saved" } : p)),
     );
+  };
+
+  const bulkSave = async () => {
+    if (selected.size === 0) return;
+    setBulkSaving(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/candidates/sourcing/proposals/bulk-save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ proposalIds: [...selected] }),
+      });
+      const payload = await res.json();
+      if (!res.ok && !payload.saved?.length) {
+        setError(payload.error ?? "Bulk opslaan mislukt");
+        return;
+      }
+      const savedIds = new Set<string>((payload.saved ?? []).map((s: { proposalId: string }) => s.proposalId));
+      setProposals((prev) =>
+        prev.map((p) => (savedIds.has(p.id) ? { ...p, approvalStatus: "saved" } : p)),
+      );
+      setSelected(new Set());
+      if (payload.failed?.length) {
+        setError(`${payload.failed.length} voorstel(len) niet opgeslagen — check CRM-koppeling.`);
+      }
+    } catch {
+      setError("Netwerkfout bij bulk opslaan.");
+    } finally {
+      setBulkSaving(false);
+    }
   };
 
   const loadDraft = async (proposalId: string) => {
@@ -135,8 +258,9 @@ export function CandidateSourcingClient() {
     }
     setDraftByProposal((prev) => ({
       ...prev,
-      [proposalId]: `${payload.draft.subject}\n\n${payload.draft.bodyText}`,
+      [proposalId]: `${payload.draft.subject}\n\n${payload.draft.bodyText}\n\n—\n${(payload.draft.warnings ?? []).join(" ")}`,
     }));
+    setExpandedId(proposalId);
   };
 
   return (
@@ -145,11 +269,11 @@ export function CandidateSourcingClient() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Search className="size-5" />
-            AI Candidate Sourcing (LinkedIn x-ray)
+            AI Candidate Sourcing
           </CardTitle>
           <CardDescription>
-            Publiek geïndexeerde LinkedIn-profielen via geautoriseerde zoekproviders. Geen scraping, geen automatische
-            verzending.
+            LinkedIn x-ray via geautoriseerde zoekproviders (SerpAPI primair). Streef 20–30 unieke profielen per run.
+            Geen scraping, geen automatische verzending — menselijke goedkeuring verplicht.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-2">
@@ -159,7 +283,7 @@ export function CandidateSourcingClient() {
               id="vacancy"
               className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               value={vacancyId}
-              onChange={(e) => setVacancyId(e.target.value)}
+              onChange={(e) => onVacancyChange(e.target.value)}
             >
               {vacancies.map((v) => (
                 <option key={v.id} value={v.id}>
@@ -171,16 +295,11 @@ export function CandidateSourcingClient() {
           </div>
           <div className="space-y-2">
             <Label htmlFor="jobTitle">Functietitel</Label>
-            <Input id="jobTitle" value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} placeholder="Corporate Recruiter" />
+            <Input id="jobTitle" value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="extraTitles">Extra titels (komma)</Label>
-            <Input
-              id="extraTitles"
-              value={additionalTitles}
-              onChange={(e) => setAdditionalTitles(e.target.value)}
-              placeholder="Talent Acquisition Specialist"
-            />
+            <Input id="extraTitles" value={additionalTitles} onChange={(e) => setAdditionalTitles(e.target.value)} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="location">Locatie</Label>
@@ -188,101 +307,247 @@ export function CandidateSourcingClient() {
           </div>
           <div className="space-y-2">
             <Label htmlFor="skills">Skills (komma)</Label>
-            <Input id="skills" value={skills} onChange={(e) => setSkills(e.target.value)} placeholder="recruitment, ATS" />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="industry">Sector</Label>
-            <Input id="industry" value={industry} onChange={(e) => setIndustry(e.target.value)} />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="keywords">Keywords (komma)</Label>
-            <Input id="keywords" value={keywords} onChange={(e) => setKeywords(e.target.value)} />
+            <Input id="skills" value={skills} onChange={(e) => setSkills(e.target.value)} />
           </div>
           <div className="space-y-2 md:col-span-2">
-            <Label htmlFor="instructions">Natuurlijke taal</Label>
-            <Textarea
-              id="instructions"
-              value={instructions}
-              onChange={(e) => setInstructions(e.target.value)}
-              placeholder="Bijv. focus op in-house recruiters in Rotterdam, minimaal 3 jaar ervaring"
-              rows={3}
-            />
+            <Label htmlFor="instructions">Aanvullende instructies</Label>
+            <Textarea id="instructions" value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={2} />
           </div>
-          <div className="md:col-span-2 flex items-center gap-3">
+          <div className="md:col-span-2 flex flex-wrap items-center gap-3">
             <Button type="button" onClick={() => void runSearch()} disabled={loading || !vacancyId}>
               {loading ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
-              Zoek kandidaten
+              Genereer kandidatenlijst
             </Button>
-            <p className="text-xs text-muted-foreground">Max. 3 provider-zoekopdrachten per run (configureerbaar).</p>
+            <p className="text-xs text-muted-foreground">
+              API-budget wordt gelogd per run (configureerbaar via env: max queries / provider calls).
+            </p>
           </div>
           {error ? <p className="text-sm text-destructive md:col-span-2">{error}</p> : null}
         </CardContent>
       </Card>
 
-      {run ? (
+      {budget ? (
         <Card>
           <CardHeader>
-            <CardTitle>Run {run.id.slice(0, 8)}</CardTitle>
-            <CardDescription>Status: {run.status}</CardDescription>
+            <CardTitle className="text-base">API-budget (deze run)</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-2 text-xs text-muted-foreground">
-            {run.queries.map((q) => (
-              <div key={q} className="font-mono">
-                {q}
-              </div>
-            ))}
+          <CardContent className="grid gap-2 text-sm md:grid-cols-3">
+            <p>
+              Provider: <strong>{budget.preferredSearchProvider}</strong> · calls{" "}
+              {budget.successfulProviderCalls}/{budget.maxProviderCallsPerRun}
+            </p>
+            <p>
+              Ruwe resultaten: <strong>{budget.estimatedResultsFetched}</strong>
+            </p>
+            <p>
+              Streef / max: <strong>{budget.targetCandidateCount}</strong> · cap{" "}
+              <strong>{budget.maxCandidates}</strong> unieke profielen
+            </p>
           </CardContent>
         </Card>
       ) : null}
 
-      <div className="grid gap-4">
-        {proposals.map((p) => (
-          <Card key={p.id}>
-            <CardHeader className="flex flex-row items-start justify-between gap-4">
-              <div>
-                <CardTitle>
-                  {p.firstName} {p.lastName}
-                </CardTitle>
-                <CardDescription>{p.candidateCurrentRole ?? "Rol onbekend in SERP"}</CardDescription>
+      {proposals.length > 0 ? (
+        <Card>
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+            <ResultsListHeader count={filteredProposals.length} total={proposals.length} run={run} />
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" size="sm" disabled={selected.size === 0 || bulkSaving} onClick={() => void bulkSave()}>
+                {bulkSaving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+                Opslaan ({selected.size})
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-wrap gap-3 items-end">
+              <div className="space-y-1">
+                <Label className="text-xs">Zoek in lijst</Label>
+                <Input className="h-8 w-48" value={filterText} onChange={(e) => setFilterText(e.target.value)} placeholder="Naam, rol, werkgever…" />
               </div>
-              <Badge variant="secondary">Match {p.matchScore}</Badge>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <p className="text-sm">{p.location ?? "Locatie niet bevestigd in snippet"}</p>
-              <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-                {p.matchRationale.slice(0, 6).map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-              {p.matchMissingInfo.length > 0 ? (
-                <p className="text-xs text-muted-foreground">Ontbreekt: {p.matchMissingInfo.join(", ")}</p>
-              ) : null}
-              <div className="flex flex-wrap gap-2">
-                <a
-                  href={p.linkedinUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs font-medium hover:bg-muted"
-                >
-                  <ExternalLink className="size-4" />
-                  LinkedIn
-                </a>
-                <Button variant="secondary" size="sm" onClick={() => void saveProposal(p.id)}>
-                  <Save className="size-4" />
-                  Opslaan + koppel vacature
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => void loadDraft(p.id)}>
-                  <Sparkles className="size-4" />
-                  Outreach-concept
-                </Button>
+              <div className="space-y-1">
+                <Label className="text-xs">Min. match</Label>
+                <Input
+                  className="h-8 w-20"
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={minScore}
+                  onChange={(e) => setMinScore(Number(e.target.value) || 0)}
+                />
               </div>
-              {draftByProposal[p.id] ? (
-                <pre className="whitespace-pre-wrap rounded-md border bg-muted/40 p-3 text-xs">{draftByProposal[p.id]}</pre>
-              ) : null}
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+              <label className="flex items-center gap-2 text-xs">
+                <input type="checkbox" checked={onlyWithLocation} onChange={(e) => setOnlyWithLocation(e.target.checked)} />
+                Alleen met locatie in SERP
+              </label>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  if (sortKey === "match") setSortAsc(!sortAsc);
+                  else {
+                    setSortKey("match");
+                    setSortAsc(false);
+                  }
+                }}
+              >
+                <ArrowUpDown className="size-4" />
+                Score
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setSortKey("name");
+                  setSortAsc(!sortAsc);
+                }}
+              >
+                <ArrowDownAZ className="size-4" />
+                Naam
+              </Button>
+            </div>
+
+            <div className="overflow-x-auto rounded-md border">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/50 text-left text-xs uppercase text-muted-foreground">
+                  <tr>
+                    <th className="p-2 w-8">
+                      <input
+                        type="checkbox"
+                        checked={selected.size === filteredProposals.length && filteredProposals.length > 0}
+                        onChange={toggleSelectAll}
+                        aria-label="Selecteer alles"
+                      />
+                    </th>
+                    <th className="p-2">Kandidaat</th>
+                    <th className="p-2">Rol</th>
+                    <th className="p-2">Werkgever</th>
+                    <th className="p-2">Locatie</th>
+                    <th className="p-2">Match</th>
+                    <th className="p-2">Bron</th>
+                    <th className="p-2" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredProposals.map((p) => (
+                    <ProposalTableRow
+                      key={p.id}
+                      proposal={p}
+                      selected={selected.has(p.id)}
+                      expanded={expandedId === p.id}
+                      draftText={draftByProposal[p.id]}
+                      onToggle={() => toggleSelect(p.id)}
+                      onExpand={() => setExpandedId(expandedId === p.id ? null : p.id)}
+                      onSave={() => void saveProposal(p.id)}
+                      onDraft={() => void loadDraft(p.id)}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
+  );
+}
+
+function ResultsListHeader(props: { count: number; total: number; run: RunMeta | null }) {
+  return (
+    <div>
+      <CardTitle className="text-base">
+        Kandidaten ({props.count}
+        {props.count !== props.total ? ` van ${props.total}` : ""})
+      </CardTitle>
+      {props.run ? (
+        <CardDescription>
+          Run {props.run.id.slice(0, 8)} · {props.run.status}
+        </CardDescription>
+      ) : null}
+    </div>
+  );
+}
+
+function ProposalTableRow(props: {
+  proposal: Proposal;
+  selected: boolean;
+  expanded: boolean;
+  draftText?: string;
+  onToggle: () => void;
+  onExpand: () => void;
+  onSave: () => void;
+  onDraft: () => void;
+}) {
+  const p = props.proposal;
+  return (
+    <>
+      <tr className="border-t align-top hover:bg-muted/30">
+        <td className="p-2">
+          <input type="checkbox" checked={props.selected} onChange={props.onToggle} aria-label="Selecteer kandidaat" />
+        </td>
+        <td className="p-2 font-medium">
+          {p.firstName} {p.lastName}
+          {p.approvalStatus === "saved" ? (
+            <Badge variant="outline" className="ml-2 text-[10px]">
+              CRM
+            </Badge>
+          ) : null}
+        </td>
+        <td className="p-2 text-muted-foreground">{p.candidateCurrentRole ?? "—"}</td>
+        <td className="p-2 text-muted-foreground">{p.currentEmployer ?? "—"}</td>
+        <td className="p-2">{p.location ?? "—"}</td>
+        <td className="p-2">
+          <Badge variant="secondary">{p.matchScore}</Badge>
+        </td>
+        <td className="p-2 text-xs text-muted-foreground">{p.sourceProvider ?? "—"}</td>
+        <td className="p-2">
+          <div className="flex flex-wrap gap-1">
+            <a
+              href={p.linkedinUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-7 items-center rounded-md border px-2 text-xs hover:bg-muted"
+            >
+              <ExternalLink className="size-3" />
+            </a>
+            <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={props.onExpand}>
+              Details
+            </Button>
+            <Button variant="secondary" size="sm" className="h-7 px-2 text-xs" onClick={props.onSave}>
+              Opslaan
+            </Button>
+            <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={props.onDraft}>
+              <Sparkles className="size-3" />
+            </Button>
+          </div>
+        </td>
+      </tr>
+      {props.expanded ? (
+        <tr className="border-t bg-muted/20">
+          <td colSpan={8} className="p-4 space-y-2 text-sm">
+            {p.relevantExperience ? (
+              <p>
+                <span className="font-medium">Ervaring (SERP):</span> {p.relevantExperience}
+              </p>
+            ) : (
+              <p className="text-muted-foreground">Ervaring: niet bevestigd in openbare bron.</p>
+            )}
+            <ul className="list-disc pl-5 text-muted-foreground">
+              {p.matchRationale.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+            {p.matchMissingInfo.length > 0 ? (
+              <p className="text-xs">Onbekend: {p.matchMissingInfo.join(", ")}</p>
+            ) : null}
+            {p.sourceQuery ? (
+              <p className="font-mono text-xs text-muted-foreground">Query: {p.sourceQuery}</p>
+            ) : null}
+            {props.draftText ? (
+              <pre className="whitespace-pre-wrap rounded border bg-background p-3 text-xs">{props.draftText}</pre>
+            ) : null}
+          </td>
+        </tr>
+      ) : null}
+    </>
   );
 }

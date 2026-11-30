@@ -8,6 +8,7 @@ import {
   CandidateDiscoveryError,
   classifyProviderSearchError,
 } from "@/features/candidate-discovery/domain/candidate-discovery.errors";
+import { normalizeLinkedInProfileUrl } from "@/features/candidate-discovery/services/linkedin-profile-url.validator";
 import type { SearchChainResult } from "@/features/lead-intelligence/providers/manager/provider-manager";
 
 export type SearchChainExecutor = (query: string, maxResults: number) => Promise<SearchChainResult>;
@@ -35,9 +36,12 @@ export async function runCandidateDiscoverySearch(
 
   const attempts: QuerySearchAttempt[] = [];
   const items: AttributedSearchResult[] = [];
+  const seenProfileUrls = new Set<string>();
   let providerFailures = 0;
 
-  for (const query of input.queries) {
+  const queriesToRun = input.queries.slice(0, config.maxProviderCallsPerRun);
+
+  for (const query of queriesToRun) {
     if (Date.now() - startedAt >= deadlineMs) {
       attempts.push({
         query,
@@ -66,11 +70,20 @@ export async function runCandidateDiscoverySearch(
       });
 
       for (const result of chain.results) {
+        const normalized = normalizeLinkedInProfileUrl(result.url);
+        if (!normalized.ok) continue;
+        if (seenProfileUrls.has(normalized.value.normalizedUrl)) continue;
+        seenProfileUrls.add(normalized.value.normalizedUrl);
         items.push({
           ...result,
+          url: normalized.value.normalizedUrl,
           sourceQuery: query,
           sourceProvider: chain.meta.providerId,
         });
+      }
+
+      if (seenProfileUrls.size >= config.targetCandidateCount * 3) {
+        break;
       }
     } catch (error) {
       const durationMs = Date.now() - queryStarted;
@@ -100,7 +113,7 @@ export async function runCandidateDiscoverySearch(
   };
 }
 
-/** Default executor voor latere fasen — niet gebruiken in unit tests zonder mock. */
+/** Default executor — failover-keten (employer discovery e.d.). */
 export async function createProviderManagerSearchExecutor(): Promise<SearchChainExecutor> {
   const { getProviderManager } = await import("@/features/lead-intelligence/providers/manager");
   const manager = getProviderManager();
@@ -110,4 +123,49 @@ export async function createProviderManagerSearchExecutor(): Promise<SearchChain
   }
 
   return async (query, maxResults) => manager.executeSearchChain(query, maxResults);
+}
+
+/** Candidate sourcing: SerpAPI primair; keten alleen als fallback. */
+export async function createCandidateSourcingSearchExecutor(): Promise<SearchChainExecutor> {
+  const config = getCandidateDiscoveryConfig();
+  const { getProviderManager } = await import("@/features/lead-intelligence/providers/manager");
+  const manager = getProviderManager();
+
+  if (!manager.hasSearchCapability()) {
+    throw new CandidateDiscoveryError("no_search_capability");
+  }
+
+  const providerId = config.preferredSearchProvider;
+
+  return async (query, maxResults) => {
+    try {
+      const execution = await manager.executeSingleProviderSearch(providerId, query, maxResults);
+      return {
+        results: execution.results,
+        meta: {
+          providerId,
+          fromCache: execution.fromCache,
+          attempt: execution.attempt,
+          fallbackUsed: false,
+          fallbacksAttempted: [],
+          durationMs: execution.durationMs,
+          responseSize: execution.results.length,
+        },
+      };
+    } catch (primaryError) {
+      try {
+        const chain = await manager.executeSearchChain(query, maxResults);
+        return {
+          ...chain,
+          meta: {
+            ...chain.meta,
+            fallbackUsed: true,
+            fallbacksAttempted: [...chain.meta.fallbacksAttempted, providerId],
+          },
+        };
+      } catch {
+        throw primaryError instanceof Error ? primaryError : new Error("Zoekprovider mislukt.");
+      }
+    }
+  };
 }

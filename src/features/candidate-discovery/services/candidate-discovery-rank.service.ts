@@ -26,6 +26,13 @@ function buildMatchRationale(
     lines.push(`Bewijs: ${signal}.`);
   }
 
+  if (profile.currentEmployer) {
+    lines.push(`Werkgever (SERP): ${profile.currentEmployer}.`);
+  }
+  if (profile.relevantExperience) {
+    lines.push(`Ervaring (SERP): ${profile.relevantExperience}`);
+  }
+
   if (match.strongPoints.length > 0) {
     lines.push(...match.strongPoints.slice(0, 3).map((p) => `Sterk punt: ${p}`));
   }
@@ -98,7 +105,7 @@ export function rankCandidateDiscoveryResults(input: RankDiscoveryInput): Candid
       availability: null,
     };
 
-    const match = computeCandidateMatch(input.vacancy, matchInput);
+    const match = computeCandidateMatch(input.vacancy, matchInput, { treatUnknownAsZero: true });
     if (match.matchScore < minMatchScore) {
       belowMinScoreCount += 1;
       continue;

@@ -5,11 +5,13 @@ import { runCandidateDiscoverySearch } from "@/features/candidate-discovery/serv
 
 describe("runCandidateDiscoverySearch", () => {
   it("aggregates attributed results from successful queries", async () => {
-    const executor = vi.fn(async () => ({
+    const executor = vi.fn(async (query: string) => ({
       results: [
         {
           title: "A - Engineer",
-          url: "https://www.linkedin.com/in/a",
+          url: query.includes("react")
+            ? "https://www.linkedin.com/in/react-dev"
+            : "https://www.linkedin.com/in/ts-dev",
           description: "TypeScript Utrecht",
         },
       ],
@@ -62,7 +64,7 @@ describe("runCandidateDiscoverySearch", () => {
         throw new Error("HTTP 503");
       }
       return {
-        results: [{ title: "B", url: "https://www.linkedin.com/in/b", description: "React" }],
+        results: [{ title: "B", url: "https://www.linkedin.com/in/react-candidate", description: "React" }],
         meta: {
           providerId: "serpapi",
           durationMs: 40,

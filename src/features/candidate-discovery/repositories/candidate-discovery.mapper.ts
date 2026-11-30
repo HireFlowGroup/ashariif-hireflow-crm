@@ -49,7 +49,9 @@ export type CandidateDiscoveryProposalRow = {
   first_name: string;
   last_name: string;
   candidate_current_role: string | null;
+  current_employer?: string | null;
   location: string | null;
+  relevant_experience?: string | null;
   summary: string | null;
   skills: unknown;
   experience_years: number | null;
@@ -152,7 +154,9 @@ export function mapProposalRowToDomain(row: CandidateDiscoveryProposalRow): Cand
     firstName: row.first_name,
     lastName: row.last_name,
     candidateCurrentRole: row.candidate_current_role,
+    currentEmployer: row.current_employer ?? null,
     location: row.location,
+    relevantExperience: row.relevant_experience ?? null,
     summary: row.summary,
     skills: parseStringArray(row.skills),
     experienceYears: row.experience_years,
@@ -193,7 +197,9 @@ export function rankedProposalToInsertRow(
     first_name: ranked.profile.firstName,
     last_name: ranked.profile.lastName,
     candidate_current_role: ranked.profile.candidateCurrentRole,
+    current_employer: ranked.profile.currentEmployer,
     location: ranked.profile.location,
+    relevant_experience: ranked.profile.relevantExperience,
     summary: ranked.profile.summary,
     skills: ranked.profile.skills,
     experience_years: ranked.profile.experienceYears,

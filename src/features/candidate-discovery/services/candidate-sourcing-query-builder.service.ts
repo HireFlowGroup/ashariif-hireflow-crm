@@ -3,6 +3,7 @@ import type { CandidateDiscoveryQueryPlan } from "@/features/candidate-discovery
 import { CandidateDiscoveryError } from "@/features/candidate-discovery/domain/candidate-discovery.errors";
 import type { CandidateSourcingSearchCriteria } from "@/features/candidate-discovery/domain/candidate-sourcing-criteria.types";
 import { buildCandidateDiscoveryQueryPlan } from "@/features/candidate-discovery/services/candidate-discovery-query-builder.service";
+import { expandRegionalLocations } from "@/features/candidate-discovery/services/regional-location-expansion";
 import { expandTitleTermsForSearch } from "@/features/candidate-discovery/services/role-title-synonyms";
 import type { Vacancy } from "@/features/vacancies/domain";
 
@@ -53,33 +54,43 @@ export function buildCandidateSourcingQueryPlan(input: {
     mergedVacancy.title,
   ].filter(Boolean) as string[];
 
-  const location =
+  const primaryLocation =
     input.criteria.location?.trim() || mergedVacancy.location?.trim() || "Nederland";
+  const locations = expandRegionalLocations(primaryLocation, 6);
   const skillTerms = [
     ...(input.criteria.skills ?? []),
     ...basePlan.skillTerms,
     ...tokensFromInstructions(input.criteria.naturalLanguageInstructions),
     ...(input.criteria.keywords ?? []),
-  ].slice(0, 8);
+  ].slice(0, 10);
 
   const extraQueries: string[] = [];
 
   for (const rawTitle of titles) {
     const expanded = expandTitleTermsForSearch(rawTitle);
-    for (const titleTerm of expanded.slice(0, 2)) {
-      extraQueries.push(`${site} ${quoteIfNeeded(titleTerm)} ${quoteIfNeeded(location)}`);
-      if (skillTerms[0]) {
-        extraQueries.push(
-          `${site} ${quoteIfNeeded(titleTerm)} ${quoteIfNeeded(skillTerms[0])} ${quoteIfNeeded(location)}`,
-        );
+    for (const titleTerm of expanded.slice(0, 5)) {
+      for (const loc of locations.slice(0, 3)) {
+        extraQueries.push(`${site} ${quoteIfNeeded(titleTerm)} ${quoteIfNeeded(loc)}`);
+        if (skillTerms[0]) {
+          extraQueries.push(
+            `${site} ${quoteIfNeeded(titleTerm)} ${quoteIfNeeded(skillTerms[0])} ${quoteIfNeeded(loc)}`,
+          );
+        }
       }
     }
   }
 
+  for (const loc of locations.slice(0, 4)) {
+    extraQueries.push(`${site} recruitment ${quoteIfNeeded(titles[0] ?? "recruiter")} ${quoteIfNeeded(loc)}`);
+    extraQueries.push(`${site} "talent acquisition" ${quoteIfNeeded(loc)}`);
+  }
+
   if (input.criteria.industry?.trim()) {
-    extraQueries.push(
-      `${site} ${quoteIfNeeded(titles[0] ?? "recruiter")} ${quoteIfNeeded(input.criteria.industry)} ${quoteIfNeeded(location)}`,
-    );
+    for (const loc of locations.slice(0, 2)) {
+      extraQueries.push(
+        `${site} ${quoteIfNeeded(titles[0] ?? "recruiter")} ${quoteIfNeeded(input.criteria.industry)} ${quoteIfNeeded(loc)}`,
+      );
+    }
   }
 
   const queries = [...new Set([...basePlan.queries, ...extraQueries].map((q) => q.replace(/\s+/g, " ").trim()))].slice(
@@ -94,7 +105,7 @@ export function buildCandidateSourcingQueryPlan(input: {
   return {
     queries,
     vacancyTitle: mergedVacancy.title,
-    locationHint: location,
+    locationHint: primaryLocation,
     skillTerms: [...new Set(skillTerms)],
   };
 }

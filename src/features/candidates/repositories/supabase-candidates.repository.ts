@@ -94,6 +94,7 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
         firstName: input.proposal.firstName,
         lastName: input.proposal.lastName,
         candidateCurrentRole: input.proposal.candidateCurrentRole,
+        currentEmployer: input.proposal.currentEmployer,
         location: input.proposal.location,
         summary: input.proposal.summary,
         skills: input.proposal.skills,

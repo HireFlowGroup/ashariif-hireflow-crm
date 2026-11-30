@@ -7,10 +7,12 @@ export type CandidateDiscoveryUnknownField =
   | "firstName"
   | "lastName"
   | "candidateCurrentRole"
+  | "currentEmployer"
   | "location"
   | "summary"
   | "skills"
   | "experienceYears"
+  | "relevantExperience"
   | "salary"
   | "email"
   | "phone"
@@ -26,7 +28,9 @@ export type ParsedSerpProfile = {
   firstName: string;
   lastName: string;
   candidateCurrentRole: string | null;
+  currentEmployer: string | null;
   location: string | null;
+  relevantExperience: string | null;
   summary: string | null;
   skills: string[];
   experienceYears: number | null;

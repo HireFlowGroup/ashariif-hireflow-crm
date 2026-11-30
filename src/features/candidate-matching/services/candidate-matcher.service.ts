@@ -49,8 +49,17 @@ function uniqueTokens(texts: string[]): Set<string> {
   return tokens;
 }
 
-function overlapRatio(required: Set<string>, provided: Set<string>): number {
-  if (required.size === 0) return provided.size > 0 ? 0.6 : 0.4;
+export type CandidateMatchOptions = {
+  /** SERP-sourcing: geen fictieve partial scores voor onbekende velden. */
+  treatUnknownAsZero?: boolean;
+};
+
+function overlapRatio(
+  required: Set<string>,
+  provided: Set<string>,
+  treatUnknownAsZero: boolean,
+): number {
+  if (required.size === 0) return treatUnknownAsZero ? 0 : provided.size > 0 ? 0.6 : 0.4;
   let hits = 0;
   for (const token of required) {
     if (provided.has(token)) hits += 1;
@@ -76,22 +85,38 @@ function formatSalaryRange(min: number | null | undefined, max: number | null | 
   return "Niet opgegeven";
 }
 
-function scoreRoleFit(vacancy: Vacancy, candidate: CandidateMatchInput): number {
+function scoreRoleFit(
+  vacancy: Vacancy,
+  candidate: CandidateMatchInput,
+  options?: CandidateMatchOptions,
+): number {
+  const treatUnknownAsZero = options?.treatUnknownAsZero === true;
   const vacancyTokens = uniqueTokens([vacancy.title, vacancy.description ?? ""]);
   const candidateTokens = uniqueTokens([
     candidate.candidateCurrentRole ?? "",
     candidate.summary ?? "",
   ]);
 
-  const ratio = overlapRatio(vacancyTokens, candidateTokens);
+  if (treatUnknownAsZero && candidateTokens.size === 0) return 0;
+
+  const ratio = overlapRatio(vacancyTokens, candidateTokens, treatUnknownAsZero);
   return Math.round(Math.min(25, ratio * 25));
 }
 
-function scoreSkillsFit(vacancy: Vacancy, candidate: CandidateMatchInput): {
+function scoreSkillsFit(
+  vacancy: Vacancy,
+  candidate: CandidateMatchInput,
+  options?: CandidateMatchOptions,
+): {
   score: number;
   matched: string[];
   missing: string[];
 } {
+  const treatUnknownAsZero = options?.treatUnknownAsZero === true;
+  if (treatUnknownAsZero && (candidate.skills ?? []).length === 0) {
+    return { score: 0, matched: [], missing: [] };
+  }
+
   const requirementText = [vacancy.requirements, vacancy.description, vacancy.title]
     .filter(Boolean)
     .join(" ");
@@ -123,7 +148,7 @@ function scoreSkillsFit(vacancy: Vacancy, candidate: CandidateMatchInput): {
     if (!found && missing.length < 5) missing.push(token);
   }
 
-  const ratio = overlapRatio(requirementTokens, candidateTokens);
+  const ratio = overlapRatio(requirementTokens, candidateTokens, treatUnknownAsZero);
   const skillBoost = Math.min(14, matched.length * 3);
   const explicitMatchBoost = matched.length >= 2 ? 6 : 0;
   return {
@@ -133,8 +158,13 @@ function scoreSkillsFit(vacancy: Vacancy, candidate: CandidateMatchInput): {
   };
 }
 
-function scoreLocationFit(vacancy: Vacancy, candidate: CandidateMatchInput): number {
-  if (!vacancy.location || !candidate.location) return 6;
+function scoreLocationFit(
+  vacancy: Vacancy,
+  candidate: CandidateMatchInput,
+  options?: CandidateMatchOptions,
+): number {
+  const treatUnknownAsZero = options?.treatUnknownAsZero === true;
+  if (!vacancy.location || !candidate.location) return treatUnknownAsZero ? 0 : 6;
   if (locationsMatch(vacancy.location, candidate.location)) return 15;
   if (/remote|hybride|thuis/i.test(vacancy.location) || /remote|hybride|thuis/i.test(candidate.location ?? "")) {
     return 12;
@@ -142,30 +172,49 @@ function scoreLocationFit(vacancy: Vacancy, candidate: CandidateMatchInput): num
   return 2;
 }
 
-function scoreExperienceFit(vacancy: Vacancy, candidate: CandidateMatchInput): number {
+function scoreExperienceFit(
+  vacancy: Vacancy,
+  candidate: CandidateMatchInput,
+  options?: CandidateMatchOptions,
+): number {
+  const treatUnknownAsZero = options?.treatUnknownAsZero === true;
   const text = [vacancy.requirements, vacancy.description, vacancy.title].join(" ").toLowerCase();
   const yearsRequired = text.match(/(\d+)\+?\s*(?:jaar|years)/)?.[1];
   const required = yearsRequired ? Number(yearsRequired) : null;
   const actual = candidate.experienceYears ?? null;
 
-  if (required === null || actual === null) return 8;
+  if (actual === null) return treatUnknownAsZero ? 0 : 8;
+  if (required === null) return treatUnknownAsZero ? 0 : 8;
   if (actual >= required) return 15;
   if (actual >= required - 1) return 11;
   if (actual >= required - 2) return 7;
   return 3;
 }
 
-function scoreSalaryFit(vacancy: Vacancy, candidate: CandidateMatchInput): {
+function scoreSalaryFit(
+  vacancy: Vacancy,
+  candidate: CandidateMatchInput,
+  options?: CandidateMatchOptions,
+): {
   score: number;
   note: string | null;
 } {
+  const treatUnknownAsZero = options?.treatUnknownAsZero === true;
   const candMin = candidate.salaryExpectationMin ?? null;
   const candMax = candidate.salaryExpectationMax ?? null;
   const vacMin = vacancy.salaryMin;
   const vacMax = vacancy.salaryMax;
 
-  if ((candMin === null && candMax === null) || (vacMin === null && vacMax === null)) {
-    return { score: 7, note: "Salarisrange onvolledig — handmatig verifiëren." };
+  if (candMin === null && candMax === null) {
+    return treatUnknownAsZero
+      ? { score: 0, note: "Salaris niet bekend in bron — niet meegewogen." }
+      : { score: 7, note: "Salarisrange onvolledig — handmatig verifiëren." };
+  }
+
+  if (vacMin === null && vacMax === null) {
+    return treatUnknownAsZero
+      ? { score: 0, note: "Vacaturebudget onbekend — salaris niet meegewogen." }
+      : { score: 7, note: "Salarisrange onvolledig — handmatig verifiëren." };
   }
 
   const expectation = candMin ?? candMax!;
@@ -187,12 +236,13 @@ function scoreSalaryFit(vacancy: Vacancy, candidate: CandidateMatchInput): {
 export function computeCandidateMatch(
   vacancy: Vacancy,
   candidate: CandidateMatchInput,
+  options?: CandidateMatchOptions,
 ): CandidateMatchResult {
-  const roleFit = scoreRoleFit(vacancy, candidate);
-  const skills = scoreSkillsFit(vacancy, candidate);
-  const locationFit = scoreLocationFit(vacancy, candidate);
-  const experienceFit = scoreExperienceFit(vacancy, candidate);
-  const salary = scoreSalaryFit(vacancy, candidate);
+  const roleFit = scoreRoleFit(vacancy, candidate, options);
+  const skills = scoreSkillsFit(vacancy, candidate, options);
+  const locationFit = scoreLocationFit(vacancy, candidate, options);
+  const experienceFit = scoreExperienceFit(vacancy, candidate, options);
+  const salary = scoreSalaryFit(vacancy, candidate, options);
 
   const breakdown: CandidateMatchBreakdown = {
     roleFit,

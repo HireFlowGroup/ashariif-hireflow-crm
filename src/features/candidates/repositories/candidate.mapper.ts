@@ -48,10 +48,11 @@ export function mapCandidateRowToDomain(row: CandidateRow): Candidate {
 export function buildCandidateInsertFromDiscovery(input: {
   organizationId: string;
   ownerId: string;
-  proposal: {
+    proposal: {
     firstName: string;
     lastName: string;
     candidateCurrentRole: string | null;
+    currentEmployer?: string | null;
     location: string | null;
     summary: string | null;
     skills: string[];
@@ -75,6 +76,7 @@ export function buildCandidateInsertFromDiscovery(input: {
     summary:
       [
         input.proposal.summary,
+        input.proposal.currentEmployer ? `Werkgever (SERP): ${input.proposal.currentEmployer}` : null,
         `LinkedIn (geverifieerd ${verified.slice(0, 10)}): ${input.proposal.linkedinUrl}`,
         `Matchscore bij sourcing: ${input.proposal.matchScore}`,
       ]
