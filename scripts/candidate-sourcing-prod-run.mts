@@ -9,7 +9,7 @@ import path from "node:path";
 
 const PROD_REF = "vnfobdwojldjrfpbgvvv";
 const PROD_URL = `https://${PROD_REF}.supabase.co`;
-const MAX_QUERIES = 3;
+const MAX_QUERIES = Number.parseInt(process.env.PROD_SOURCING_MAX_QUERIES ?? "12", 10);
 
 const report: Record<string, unknown> = {
   startedAt: new Date().toISOString(),
@@ -31,6 +31,8 @@ async function main(): Promise<void> {
   }
 
   process.env.CANDIDATE_DISCOVERY_MAX_QUERIES = String(MAX_QUERIES);
+  process.env.CANDIDATE_DISCOVERY_MAX_PROVIDER_CALLS_PER_RUN = String(MAX_QUERIES);
+  process.env.CANDIDATE_DISCOVERY_MAX_CANDIDATES = process.env.CANDIDATE_DISCOVERY_MAX_CANDIDATES ?? "30";
   process.env.CANDIDATE_DISCOVERY_ENABLED = "true";
 
   const admin = createClient(url, service, { auth: { persistSession: false } });
@@ -305,20 +307,10 @@ async function main(): Promise<void> {
     const { buildCandidateSourcingOutreachDraft } = await import(
       "../src/features/candidate-discovery/services/candidate-sourcing-outreach-draft.service.ts"
     );
-    const { createVacanciesServiceFromClient } = await import(
-      "../src/features/vacancies/create-vacancies-service.ts"
-    );
-    const { toVacancyId } = await import("../src/features/vacancies/domain/index.ts");
-    const vacanciesService = createVacanciesServiceFromClient(authed as never);
-    const vacancyDomain = await vacanciesService.getVacancy(
-      { organizationId: orgId, userId },
-      toVacancyId(vacancy.id),
-    );
-    report.outreachDraftSample = buildCandidateSourcingOutreachDraft(
-      result.proposals[0],
-      vacancyDomain,
-    );
+    report.outreachDraftSample = buildCandidateSourcingOutreachDraft(result.proposals[0], vacancyDomain);
   }
+
+  report.crmSaveDryRun = "skipped — geen permanente CRM-insert in validatiescript";
 
   const outPath = path.join(process.cwd(), "scripts/candidate-sourcing-prod-run-report.json");
   writeFileSync(outPath, JSON.stringify(report, null, 2), "utf8");

@@ -159,14 +159,29 @@ export class SupabaseCandidateDiscoveryRepository implements CandidateDiscoveryR
     let skippedDuplicates = 0;
 
     for (const row of rows) {
-      const { data, error } = await this.client
+      let payload: Record<string, unknown> = { ...row };
+      let { data, error } = await this.client
         .from("candidate_discovery_proposals")
-        .insert(row as never)
+        .insert(payload as never)
         .select("*")
         .maybeSingle();
 
+      if (error?.message?.includes("current_employer") || error?.message?.includes("relevant_experience")) {
+        const { current_employer: _e, relevant_experience: _x, ...rest } = payload;
+        payload = rest;
+        ({ data, error } = await this.client
+          .from("candidate_discovery_proposals")
+          .insert(payload as never)
+          .select("*")
+          .maybeSingle());
+      }
+
       if (error) {
         if (error.code === "23505") {
+          skippedDuplicates += 1;
+          continue;
+        }
+        if (error.code === "23514" && String(error.message).includes("rank")) {
           skippedDuplicates += 1;
           continue;
         }
