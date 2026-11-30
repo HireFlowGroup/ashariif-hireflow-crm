@@ -72,6 +72,9 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
       .eq("linkedin_url", normalized.value.normalizedUrl)
       .maybeSingle();
 
+    if (error?.message?.includes("linkedin_url")) {
+      return null;
+    }
     if (error) {
       throw new CandidatesRepositoryError("Kandidaat kon niet worden opgezocht op LinkedIn-URL.");
     }
@@ -101,28 +104,40 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
       },
     });
 
-    const { data, error } = await this.client
+    const baseInsert = {
+      organization_id: row.organization_id,
+      first_name: row.first_name,
+      last_name: row.last_name,
+      email: row.email,
+      phone: row.phone,
+      source: row.source,
+      status: row.status,
+      candidate_current_role: row.candidate_current_role,
+      location: row.location,
+      summary: row.summary,
+      skills: row.skills,
+      experience_years: row.experience_years,
+      owner_id: row.owner_id,
+    };
+
+    let { data, error } = await this.client
       .from("candidates")
-      .insert({
-        organization_id: row.organization_id,
-        first_name: row.first_name,
-        last_name: row.last_name,
-        email: row.email,
-        phone: row.phone,
-        source: row.source,
-        status: row.status,
-        candidate_current_role: row.candidate_current_role,
-        location: row.location,
-        summary: row.summary,
-        skills: row.skills,
-        experience_years: row.experience_years,
-        owner_id: row.owner_id,
-        linkedin_url: row.linkedin_url,
-      } as never)
+      .insert({ ...baseInsert, linkedin_url: row.linkedin_url } as never)
       .select("*")
       .single();
 
+    if (error?.message?.includes("linkedin_url")) {
+      ({ data, error } = await this.client
+        .from("candidates")
+        .insert(baseInsert as never)
+        .select("*")
+        .single());
+    }
+
     if (error) {
+      throw new CandidatesRepositoryError("Kandidaat kon niet worden aangemaakt.");
+    }
+    if (!data) {
       throw new CandidatesRepositoryError("Kandidaat kon niet worden aangemaakt.");
     }
 

@@ -34,8 +34,10 @@ export function normalizeLinkedInProfileUrl(rawUrl: string): LinkedInUrlValidati
     return { ok: false, reason: "Alleen http(s)-URL's toegestaan" };
   }
 
-  const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
-  if (host !== "linkedin.com") {
+  const host = parsed.hostname.toLowerCase();
+  const bareHost = host.replace(/^www\./, "");
+  const isLinkedInHost = bareHost === "linkedin.com" || bareHost.endsWith(".linkedin.com");
+  if (!isLinkedInHost) {
     return { ok: false, reason: "Geen linkedin.com-host" };
   }
 
@@ -56,7 +58,8 @@ export function normalizeLinkedInProfileUrl(rawUrl: string): LinkedInUrlValidati
 
   parsed.search = "";
   parsed.hash = "";
-  const normalizedUrl = `${parsed.protocol}//${parsed.hostname}${parsed.pathname.replace(/\/$/, "")}`;
+  const pathWithoutTrailingSlash = parsed.pathname.replace(/\/$/, "");
+  const normalizedUrl = `https://www.linkedin.com${pathWithoutTrailingSlash}`;
 
   return {
     ok: true,

@@ -17,6 +17,14 @@ describe("normalizeLinkedInProfileUrl", () => {
     }
   });
 
+  it("accepts regional linkedin hosts and canonicalizes to www", () => {
+    const result = normalizeLinkedInProfileUrl("https://nl.linkedin.com/in/jan-de-vries/");
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.normalizedUrl).toBe("https://www.linkedin.com/in/jan-de-vries");
+    }
+  });
+
   it("rejects company and jobs urls", () => {
     expect(normalizeLinkedInProfileUrl("https://linkedin.com/company/acme").ok).toBe(false);
     expect(normalizeLinkedInProfileUrl("https://linkedin.com/jobs/view/1").ok).toBe(false);

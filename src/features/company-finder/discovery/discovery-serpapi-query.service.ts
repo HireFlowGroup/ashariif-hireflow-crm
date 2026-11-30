@@ -1,5 +1,3 @@
-import "server-only";
-
 /** Google/SerpAPI practical query length; discovery variants can exceed this after exclusions. */
 export const SERPAPI_DISCOVERY_QUERY_MAX_LEN = 256;
 
