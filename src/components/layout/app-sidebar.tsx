@@ -79,14 +79,14 @@ export function AppSidebar() {
                         className={cn(
                           "group h-9 rounded-lg px-2.5 font-medium text-sidebar-foreground/80",
                           isActive &&
-                            "border border-sidebar-border/80 bg-sidebar-accent text-sidebar-accent-foreground shadow-sm",
+                            "border border-primary/40 bg-primary/10 text-sidebar-foreground shadow-sm",
                         )}
                         render={
                           <Link href={item.href} className="flex w-full items-center gap-2.5">
                             <item.icon
                               className={cn(
                                 "size-4 shrink-0",
-                                isActive ? "text-sidebar-accent-foreground" : "text-sidebar-foreground/60",
+                                isActive ? "text-primary" : "text-sidebar-foreground/60",
                               )}
                             />
                             <span className="truncate">{item.title}</span>

@@ -24,11 +24,11 @@ type KpiCardProps = {
 export type { KpiCardProps };
 
 const accentClasses = {
-  emerald: "from-emerald-500/15 to-emerald-500/5 text-emerald-600 dark:text-emerald-400",
-  sky: "from-sky-500/15 to-sky-500/5 text-sky-600 dark:text-sky-400",
-  amber: "from-amber-500/15 to-amber-500/5 text-amber-600 dark:text-amber-400",
-  violet: "from-violet-500/15 to-violet-500/5 text-violet-600 dark:text-violet-400",
-  rose: "from-rose-500/15 to-rose-500/5 text-rose-600 dark:text-rose-400",
+  emerald: "text-emerald-600 dark:text-emerald-400",
+  sky: "text-primary",
+  amber: "text-amber-600 dark:text-amber-400",
+  violet: "text-violet-600 dark:text-violet-400",
+  rose: "text-rose-600 dark:text-rose-400",
 };
 
 export function KpiCard({ label, value, icon, accent = "sky", suffix, format = "number" }: KpiCardProps) {
@@ -40,14 +40,8 @@ export function KpiCard({ label, value, icon, accent = "sky", suffix, format = "
         : value.toLocaleString("nl-NL");
 
   return (
-    <div className="relative overflow-hidden rounded-xl border bg-card p-4 shadow-sm">
-      <div
-        className={cn(
-          "absolute inset-0 bg-gradient-to-br opacity-80",
-          accentClasses[accent],
-        )}
-      />
-      <div className="relative flex items-start justify-between gap-3">
+    <div className="rounded-xl border border-border bg-card p-4 shadow-sm shadow-slate-900/5">
+      <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-medium text-muted-foreground">{label}</p>
           <p className="mt-1 text-2xl font-semibold tabular-nums tracking-tight">
@@ -55,7 +49,7 @@ export function KpiCard({ label, value, icon, accent = "sky", suffix, format = "
             {suffix ? <span className="ml-1 text-sm font-normal text-muted-foreground">{suffix}</span> : null}
           </p>
         </div>
-        <div className={cn("rounded-lg bg-background/80 p-2 shadow-sm", accentClasses[accent])}>
+        <div className={cn("rounded-lg border border-border/80 bg-muted/30 p-2", accentClasses[accent])}>
           {icon}
         </div>
       </div>

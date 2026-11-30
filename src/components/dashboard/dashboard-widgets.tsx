@@ -334,7 +334,7 @@ export function AiRecommendationsWidget({
               <Link
                 key={item.id}
                 href={`/companies/${item.companyId}`}
-                className="group rounded-xl border bg-gradient-to-br from-violet-500/5 to-transparent p-4 transition-colors hover:border-violet-500/30 hover:bg-violet-500/5"
+                className="group rounded-xl border border-border bg-card p-4 shadow-sm transition-colors hover:border-primary/30 hover:bg-muted/30"
               >
                 <div className="flex items-start justify-between gap-2">
                   <p className="font-medium group-hover:underline">{item.companyName}</p>
