@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
+
 import type { CandidateContext } from "@/features/candidates/domain";
 import type { CandidateSourcingSearchCriteria } from "@/features/candidate-discovery/domain/candidate-sourcing-criteria.types";
 import type {
@@ -15,7 +17,8 @@ import {
   runCandidateDiscoverySearch,
 } from "@/features/candidate-discovery/services/candidate-discovery-search.service";
 import { buildCandidateSourcingQueryPlan } from "@/features/candidate-discovery/services/candidate-sourcing-query-builder.service";
-import { createVacanciesService } from "@/features/vacancies/create-vacancies-service";
+import { createVacanciesService, createVacanciesServiceFromClient } from "@/features/vacancies/create-vacancies-service";
+import type { Database } from "@/types/database";
 import { toVacancyId } from "@/features/vacancies/domain";
 
 export type CandidateDiscoveryRunResult = {
@@ -26,6 +29,7 @@ export type CandidateDiscoveryRunResult = {
 export async function executeCandidateSourcingRun(
   context: CandidateContext,
   criteria: CandidateSourcingSearchCriteria,
+  options?: { supabaseClient?: SupabaseClient<Database> },
 ): Promise<CandidateDiscoveryRunResult> {
   const config = getCandidateDiscoveryConfig();
   if (!config.enabled) {
@@ -35,11 +39,13 @@ export async function executeCandidateSourcingRun(
     );
   }
 
-  const vacanciesService = await createVacanciesService();
+  const vacanciesService = options?.supabaseClient
+    ? createVacanciesServiceFromClient(options.supabaseClient)
+    : await createVacanciesService();
   const vacancy = await vacanciesService.getVacancy(context, toVacancyId(criteria.vacancyId));
   const queryPlan = buildCandidateSourcingQueryPlan({ vacancy, criteria });
 
-  const repository = await createCandidateDiscoveryRepository();
+  const repository = await createCandidateDiscoveryRepository(options?.supabaseClient);
 
   const run = await repository.createRun({
     organizationId: context.organizationId,
