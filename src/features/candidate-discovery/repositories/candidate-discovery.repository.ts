@@ -24,5 +24,10 @@ export interface CandidateDiscoveryRepository {
   insertProposals(input: InsertProposalsFromRankInput): Promise<InsertProposalsResult>;
   listProposalsByRun(organizationId: string, runId: string): Promise<CandidateDiscoveryProposal[]>;
   getProposal(organizationId: string, proposalId: string): Promise<CandidateDiscoveryProposal | null>;
+  findSavedCandidateIdByVacancyLinkedIn(
+    organizationId: string,
+    vacancyId: string,
+    linkedinUrl: string,
+  ): Promise<string | null>;
   updateProposalStatus(input: UpdateProposalStatusInput): Promise<CandidateDiscoveryProposal>;
 }

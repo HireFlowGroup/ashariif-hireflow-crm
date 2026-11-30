@@ -233,6 +233,30 @@ export class SupabaseCandidateDiscoveryRepository implements CandidateDiscoveryR
     return (data ?? []).map((row) => mapProposalRowToDomain(row as CandidateDiscoveryProposalRow));
   }
 
+  async findSavedCandidateIdByVacancyLinkedIn(
+    organizationId: string,
+    vacancyId: string,
+    linkedinUrl: string,
+  ): Promise<string | null> {
+    const { data, error } = await this.client
+      .from("candidate_discovery_proposals")
+      .select("saved_candidate_id")
+      .eq("organization_id", organizationId)
+      .eq("vacancy_id", vacancyId)
+      .eq("linkedin_url", linkedinUrl)
+      .eq("approval_status", "saved")
+      .not("saved_candidate_id", "is", null)
+      .order("reviewed_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (error) {
+      throw new CandidateDiscoveryRepositoryError("Opgeslagen kandidaat kon niet worden opgezocht.");
+    }
+
+    return (data?.saved_candidate_id as string | null) ?? null;
+  }
+
   async getProposal(organizationId: string, proposalId: string): Promise<CandidateDiscoveryProposal | null> {
     const { data, error } = await this.client
       .from("candidate_discovery_proposals")

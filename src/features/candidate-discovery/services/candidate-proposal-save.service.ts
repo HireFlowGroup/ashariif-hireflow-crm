@@ -28,7 +28,30 @@ export async function saveCandidateDiscoveryProposal(
     throw new Error("Voorstel niet gevonden.");
   }
 
-  const existing = await candidatesService.findByLinkedInUrl(context, proposal.linkedinUrl);
+  if (proposal.approvalStatus === "saved" && proposal.savedCandidateId) {
+    const pipelineLinked = await linkPipelineEntry(client, {
+      organizationId: context.organizationId,
+      vacancyId: proposal.vacancyId,
+      candidateId: proposal.savedCandidateId,
+    });
+    return {
+      proposal,
+      candidateId: toCandidateId(proposal.savedCandidateId),
+      pipelineLinked,
+    };
+  }
+
+  let existing = await candidatesService.findByLinkedInUrl(context, proposal.linkedinUrl);
+  if (!existing) {
+    const savedCandidateId = await discoveryRepo.findSavedCandidateIdByVacancyLinkedIn(
+      context.organizationId,
+      proposal.vacancyId,
+      proposal.linkedinUrl,
+    );
+    if (savedCandidateId) {
+      existing = await candidatesService.getCandidate(context, toCandidateId(savedCandidateId));
+    }
+  }
 
   const candidate =
     existing
@@ -58,6 +81,15 @@ async function linkPipelineEntry(
   client: Awaited<ReturnType<typeof createClient>>,
   input: { organizationId: string; vacancyId: string; candidateId: string },
 ): Promise<boolean> {
+  const { data: existing } = await client
+    .from("pipeline_entries")
+    .select("id")
+    .eq("organization_id", input.organizationId)
+    .eq("vacancy_id", input.vacancyId)
+    .eq("candidate_id", input.candidateId)
+    .maybeSingle();
+  if (existing) return true;
+
   const row: Database["public"]["Tables"]["pipeline_entries"]["Insert"] = {
     organization_id: input.organizationId,
     vacancy_id: input.vacancyId,
