@@ -4,7 +4,10 @@ import { CandidateDiscoveryError } from "@/features/candidate-discovery/domain/c
 import type { CandidateSourcingSearchCriteria } from "@/features/candidate-discovery/domain/candidate-sourcing-criteria.types";
 import { buildCandidateDiscoveryQueryPlan } from "@/features/candidate-discovery/services/candidate-discovery-query-builder.service";
 import { expandRegionalLocations } from "@/features/candidate-discovery/services/regional-location-expansion";
-import { expandTitleTermsForSearch } from "@/features/candidate-discovery/services/role-title-synonyms";
+import {
+  isAllowedStandaloneSearchTerm,
+  resolveVacancyRoleSemantics,
+} from "@/features/candidate-discovery/services/vacancy-role-semantics.service";
 import type { Vacancy } from "@/features/vacancies/domain";
 
 function quoteIfNeeded(term: string): string {
@@ -67,29 +70,31 @@ export function buildCandidateSourcingQueryPlan(input: {
   const extraQueries: string[] = [];
 
   for (const rawTitle of titles) {
-    const expanded = expandTitleTermsForSearch(rawTitle);
-    for (const titleTerm of expanded.slice(0, 5)) {
-      for (const loc of locations.slice(0, 3)) {
-        extraQueries.push(`${site} ${quoteIfNeeded(titleTerm)} ${quoteIfNeeded(loc)}`);
-        if (skillTerms[0]) {
-          extraQueries.push(
-            `${site} ${quoteIfNeeded(titleTerm)} ${quoteIfNeeded(skillTerms[0])} ${quoteIfNeeded(loc)}`,
-          );
-        }
+    const semantics = resolveVacancyRoleSemantics(rawTitle);
+    for (const loc of locations.slice(0, 3)) {
+      extraQueries.push(`${site} ${quoteIfNeeded(semantics.normalizedTitle)} ${quoteIfNeeded(loc)}`);
+
+      for (const phrase of semantics.searchPhrases) {
+        if (!phrase.includes(" ") && !isAllowedStandaloneSearchTerm(phrase, semantics)) continue;
+        extraQueries.push(`${site} ${quoteIfNeeded(phrase)} ${quoteIfNeeded(loc)}`);
+      }
+
+      if (skillTerms[0]) {
+        extraQueries.push(
+          `${site} ${quoteIfNeeded(skillTerms[0])} ${quoteIfNeeded(semantics.normalizedTitle)} ${quoteIfNeeded(loc)}`,
+        );
       }
     }
   }
 
-  for (const loc of locations.slice(0, 4)) {
-    extraQueries.push(`${site} recruitment ${quoteIfNeeded(titles[0] ?? "recruiter")} ${quoteIfNeeded(loc)}`);
-    extraQueries.push(`${site} "talent acquisition" ${quoteIfNeeded(loc)}`);
-  }
-
   if (input.criteria.industry?.trim()) {
-    for (const loc of locations.slice(0, 2)) {
-      extraQueries.push(
-        `${site} ${quoteIfNeeded(titles[0] ?? "recruiter")} ${quoteIfNeeded(input.criteria.industry)} ${quoteIfNeeded(loc)}`,
-      );
+    for (const rawTitle of titles.slice(0, 1)) {
+      const semantics = resolveVacancyRoleSemantics(rawTitle);
+      for (const loc of locations.slice(0, 2)) {
+        extraQueries.push(
+          `${site} ${quoteIfNeeded(semantics.normalizedTitle)} ${quoteIfNeeded(input.criteria.industry)} ${quoteIfNeeded(loc)}`,
+        );
+      }
     }
   }
 

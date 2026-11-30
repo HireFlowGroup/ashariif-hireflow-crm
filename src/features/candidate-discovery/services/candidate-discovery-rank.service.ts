@@ -14,6 +14,7 @@ import {
 import { parseSerpToCandidateProfile } from "@/features/candidate-discovery/services/serp-to-candidate-profile.parser";
 import { assessProfileEvidence } from "@/features/candidate-discovery/services/profile-evidence.service";
 import type { CandidateDiscoveryQueryPlan } from "@/features/candidate-discovery/domain/candidate-discovery.types";
+import { computeEvidenceConfidence } from "@/features/candidate-discovery/services/match-evidence-confidence.service";
 
 const STRONG_MIN_SCORE = 52;
 const POTENTIAL_MIN_SCORE = 28;
@@ -28,7 +29,9 @@ function buildMatchRationale(
 ): string[] {
   const lines: string[] = [];
 
-  lines.push(`Categorie: ${tier} — score ${match.matchScore}/100 (rol ${match.breakdown.roleFit}/25, skills ${match.breakdown.skillsFit}/30, locatie ${match.breakdown.locationFit}/15, ervaring ${match.breakdown.experienceFit}/15, salaris ${match.breakdown.salaryFit}/15).`);
+  lines.push(
+    `Categorie: ${tier} — match ${match.matchScore}/100, confidence ${match.confidence} (rol ${match.breakdown.roleFit}/25, skills ${match.breakdown.skillsFit}/30, locatie ${match.breakdown.locationFit}/15, ervaring ${match.breakdown.experienceFit}/15, salaris ${match.breakdown.salaryFit}/15).`,
+  );
 
   for (const signal of evidence.secondarySignals) {
     lines.push(`Bewijs: ${signal}.`);
@@ -69,6 +72,7 @@ export function rankCandidateDiscoveryResults(input: RankDiscoveryInput): Candid
   const seen = new Set<string>();
   let belowMinScoreCount = 0;
   let irrelevantCount = 0;
+  let ineligibleCount = 0;
   let duplicateUrlCount = 0;
 
   const scored: Array<{
@@ -96,6 +100,11 @@ export function rankCandidateDiscoveryResults(input: RankDiscoveryInput): Candid
 
     const evidence = assessProfileEvidence(input.vacancy, profile);
 
+    if (!evidence.eligibleForRanking) {
+      ineligibleCount += 1;
+      continue;
+    }
+
     if (
       isDemonstrablyIrrelevantProfile({
         serpTitle: profile.serpTitle,
@@ -122,10 +131,18 @@ export function rankCandidateDiscoveryResults(input: RankDiscoveryInput): Candid
       availability: null,
     };
 
-    const match = computeCandidateMatch(input.vacancy, matchInput, { treatUnknownAsZero: true });
+    const baseMatch = computeCandidateMatch(input.vacancy, matchInput, {
+      treatUnknownAsZero: true,
+      evidenceBasedConfidence: true,
+    });
+    const match = {
+      ...baseMatch,
+      confidence: computeEvidenceConfidence(profile, evidence),
+    };
     const tier = classifyCandidateMatchTier(match, evidence, STRONG_MIN_SCORE, POTENTIAL_MIN_SCORE, {
       candidateCurrentRole: profile.candidateCurrentRole,
       serpBlob: `${profile.serpTitle} ${profile.serpSnippet}`,
+      vacancyTitle: input.vacancy.title,
     });
 
     if (match.matchScore < POTENTIAL_MIN_SCORE && tier === "needs_review" && !evidence.hasRoleSignal) {
@@ -179,7 +196,7 @@ export function rankCandidateDiscoveryResults(input: RankDiscoveryInput): Candid
   return {
     proposals,
     belowMinScoreCount,
-    ineligibleCount: 0,
+    ineligibleCount,
     irrelevantCount,
     duplicateUrlCount,
     minMatchScoreUsed: input.minMatchScore ?? config.minMatchScore,

@@ -34,8 +34,11 @@ describe("buildCandidateSourcingQueryPlan", () => {
     });
 
     expect(plan.queries.length).toBeGreaterThan(0);
-    expect(plan.queries.length).toBeLessThanOrEqual(3);
     expect(plan.queries.every((q) => /site:linkedin\.com\/in/i.test(q))).toBe(true);
     expect(plan.queries.some((q) => /Rotterdam/i.test(q))).toBe(true);
+    expect(
+      plan.queries.some((q) => /"Corporate Recruiter"/i.test(q) || /recruiter/i.test(q)),
+    ).toBe(true);
+    expect(plan.queries.some((q) => /\bCorporate Rotterdam\b/i.test(q) && !/recruiter/i.test(q))).toBe(false);
   });
 });

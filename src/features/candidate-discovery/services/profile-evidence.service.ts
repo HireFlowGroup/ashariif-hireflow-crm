@@ -4,36 +4,27 @@ import type {
 } from "@/features/candidate-discovery/domain/candidate-discovery.types";
 import type { Vacancy } from "@/features/vacancies/domain";
 import { roleSynonymsMatchingText } from "@/features/candidate-discovery/services/role-title-synonyms";
-
-const STOP = new Set(["de", "het", "een", "voor", "met", "van", "and", "the", "voor", "bij"]);
-
-function titleTokens(title: string): string[] {
-  return title
-    .toLowerCase()
-    .replace(/[^a-z0-9à-ÿ+#.\s-]/gi, " ")
-    .split(/\s+/)
-    .filter((t) => t.length > 2 && !STOP.has(t));
-}
-
-function textHasToken(blob: string, token: string): boolean {
-  if (token.length < 3) return false;
-  return blob.toLowerCase().includes(token.toLowerCase());
-}
+import {
+  hasRoleDomainMismatch,
+  hasVacancyRoleEvidenceInText,
+  resolveVacancyRoleSemantics,
+} from "@/features/candidate-discovery/services/vacancy-role-semantics.service";
 
 /**
- * Geen ranking op alléén functietitel: secundair bewijs verplicht
- * (skill, locatie, synoniem rol, of expliciete ervaring in SERP).
+ * Geen ranking op alléén functietitel: functiedomein + secundair bewijs verplicht.
  */
 export function assessProfileEvidence(vacancy: Vacancy, profile: ParsedSerpProfile): ProfileEvidenceAssessment {
+  const semantics = resolveVacancyRoleSemantics(vacancy.title);
   const roleBlob = `${profile.serpTitle} ${profile.candidateCurrentRole ?? ""}`;
   const secondaryBlob = `${profile.serpSnippet} ${profile.candidateCurrentRole ?? ""}`.trim();
-  const vacancyTokens = titleTokens(vacancy.title);
+  const fullBlob = `${roleBlob} ${profile.serpSnippet}`;
 
-  const roleHits = vacancyTokens.filter((token) => textHasToken(roleBlob, token));
-  const hasRoleSignal =
-    roleHits.length > 0
-    || (profile.candidateCurrentRole != null
-      && vacancyTokens.some((t) => profile.candidateCurrentRole!.toLowerCase().includes(t)));
+  const hasRoleSignal = hasVacancyRoleEvidenceInText(fullBlob, semantics);
+
+  const domainMismatch = hasRoleDomainMismatch(
+    `${profile.candidateCurrentRole ?? ""} ${profile.serpTitle}`,
+    vacancy.title,
+  );
 
   const secondarySignals: string[] = [];
 
@@ -62,13 +53,24 @@ export function assessProfileEvidence(vacancy: Vacancy, profile: ParsedSerpProfi
   if (
     profile.candidateCurrentRole
     && profile.candidateCurrentRole.length >= 4
-    && vacancyTokens.some((token) => profile.candidateCurrentRole!.toLowerCase().includes(token))
+    && hasVacancyRoleEvidenceInText(profile.candidateCurrentRole, semantics)
   ) {
     secondarySignals.push(`rol bevestigd in SERP-titel: ${profile.candidateCurrentRole.slice(0, 100)}`);
   }
 
   const uniqueSignals = [...new Set(secondarySignals)];
   const hasSecondarySignal = uniqueSignals.length > 0;
+
+  if (domainMismatch) {
+    return {
+      eligibleForRanking: false,
+      hasRoleSignal: false,
+      hasSecondarySignal,
+      secondarySignals: uniqueSignals,
+      rejectionReason:
+        "Aantoonbare rolfout: profiel deelt generieke titelwoord maar niet het vacaturefunctiedomein.",
+    };
+  }
 
   if (!hasRoleSignal) {
     return {

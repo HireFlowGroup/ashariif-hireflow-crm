@@ -5,6 +5,11 @@ import type {
   CandidateMatchResult,
 } from "@/features/candidate-matching/domain/match.types";
 import { candidateMatchResultSchema } from "@/features/candidate-matching/domain/match.types";
+import {
+  GENERIC_TITLE_MODIFIERS,
+  hasVacancyRoleEvidenceInText,
+  resolveVacancyRoleSemantics,
+} from "@/features/candidate-discovery/services/vacancy-role-semantics.service";
 
 const STOP_WORDS = new Set([
   "de",
@@ -52,6 +57,8 @@ function uniqueTokens(texts: string[]): Set<string> {
 export type CandidateMatchOptions = {
   /** SERP-sourcing: geen fictieve partial scores voor onbekende velden. */
   treatUnknownAsZero?: boolean;
+  /** Confidence alleen op bewijs (discovery); niet op matchScore. */
+  evidenceBasedConfidence?: boolean;
 };
 
 function overlapRatio(
@@ -91,15 +98,22 @@ function scoreRoleFit(
   options?: CandidateMatchOptions,
 ): number {
   const treatUnknownAsZero = options?.treatUnknownAsZero === true;
-  const vacancyTokens = uniqueTokens([vacancy.title, vacancy.description ?? ""]);
-  const candidateTokens = uniqueTokens([
-    candidate.candidateCurrentRole ?? "",
-    candidate.summary ?? "",
-  ]);
+  const semantics = resolveVacancyRoleSemantics(vacancy.title);
+  const candidateBlob = [candidate.candidateCurrentRole ?? "", candidate.summary ?? ""].filter(Boolean).join(" ");
 
+  if (treatUnknownAsZero && !candidateBlob.trim()) return 0;
+
+  if (hasVacancyRoleEvidenceInText(candidateBlob, semantics)) {
+    return 22;
+  }
+
+  const roleTokens = new Set(
+    semantics.domainAnchors.length > 0 ? semantics.domainAnchors : semantics.allTokens,
+  );
+  const candidateTokens = uniqueTokens([candidateBlob]);
   if (treatUnknownAsZero && candidateTokens.size === 0) return 0;
 
-  const ratio = overlapRatio(vacancyTokens, candidateTokens, treatUnknownAsZero);
+  const ratio = overlapRatio(roleTokens, candidateTokens, treatUnknownAsZero);
   return Math.round(Math.min(25, ratio * 25));
 }
 
@@ -121,6 +135,9 @@ function scoreSkillsFit(
     .filter(Boolean)
     .join(" ");
   const requirementTokens = uniqueTokens([requirementText]);
+  for (const token of [...requirementTokens]) {
+    if (GENERIC_TITLE_MODIFIERS.has(token)) requirementTokens.delete(token);
+  }
   const candidateSkills = (candidate.skills ?? []).map((s) => s.toLowerCase());
   const candidateTokens = uniqueTokens([
     ...candidateSkills,
@@ -308,7 +325,9 @@ export function computeCandidateMatch(
   if (!candidate.summary) missingInfo.push("profielsamenvatting");
 
   const filledFields = 6 - missingInfo.length;
-  const confidence = Number(Math.min(0.95, 0.45 + filledFields * 0.08 + matchScore / 200).toFixed(2));
+  const confidence = options?.evidenceBasedConfidence
+    ? Number(Math.min(0.95, 0.32 + filledFields * 0.09).toFixed(2))
+    : Number(Math.min(0.95, 0.45 + filledFields * 0.08 + matchScore / 200).toFixed(2));
 
   if (strongPoints.length === 0) {
     strongPoints.push("Profiel deels passend — nadere screening nodig om fit te bevestigen.");

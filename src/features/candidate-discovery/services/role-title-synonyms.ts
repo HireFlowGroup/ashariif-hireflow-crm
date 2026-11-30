@@ -23,6 +23,9 @@ const TITLE_SYNONYM_GROUPS: string[][] = [
   ["hr", "human resources", "people", "hrm"],
   ["devops", "sre", "platform engineer"],
   ["product owner", "product manager", "po"],
+  ["verpleegkundige", "nurse", "verpleegkundige ig", "ic verpleegkundige"],
+  ["financieel controller", "financial controller", "controller", "boekhouder"],
+  ["docent", "leraar", "teacher", "onderwijzer", "docent basisonderwijs"],
 ];
 
 export function expandTitleTermsForSearch(title: string): string[] {

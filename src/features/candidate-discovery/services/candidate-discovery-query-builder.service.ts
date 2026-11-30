@@ -2,7 +2,11 @@ import { getCandidateDiscoveryConfig } from "@/features/candidate-discovery/conf
 import type { CandidateDiscoveryQueryPlan } from "@/features/candidate-discovery/domain/candidate-discovery.types";
 import { CandidateDiscoveryError } from "@/features/candidate-discovery/domain/candidate-discovery.errors";
 import type { Vacancy } from "@/features/vacancies/domain";
-import { expandTitleTermsForSearch } from "@/features/candidate-discovery/services/role-title-synonyms";
+import {
+  GENERIC_TITLE_MODIFIERS,
+  isAllowedStandaloneSearchTerm,
+  resolveVacancyRoleSemantics,
+} from "@/features/candidate-discovery/services/vacancy-role-semantics.service";
 
 const SKILL_STOP = new Set([
   "jaar",
@@ -19,13 +23,20 @@ const SKILL_STOP = new Set([
 ]);
 
 function extractSkillTerms(vacancy: Vacancy): string[] {
-  const blob = [vacancy.requirements, vacancy.description, vacancy.title].filter(Boolean).join(" ");
+  const semantics = resolveVacancyRoleSemantics(vacancy.title);
+  const blob = [vacancy.requirements, vacancy.description].filter(Boolean).join(" ");
   const tokens = blob
     .toLowerCase()
     .replace(/[^a-z0-9à-ÿ+#.\s-]/gi, " ")
     .split(/\s+/)
     .map((t) => t.trim())
-    .filter((t) => t.length >= 3 && !SKILL_STOP.has(t));
+    .filter(
+      (t) =>
+        t.length >= 3
+        && !SKILL_STOP.has(t)
+        && !GENERIC_TITLE_MODIFIERS.has(t)
+        && !semantics.allTokens.includes(t),
+    );
 
   const phrases: string[] = [];
   const techPattern =
@@ -51,36 +62,32 @@ export function buildCandidateDiscoveryQueryPlan(vacancy: Vacancy): CandidateDis
   const config = getCandidateDiscoveryConfig();
   const location = vacancy.location?.trim() || null;
   const skillTerms = extractSkillTerms(vacancy);
-  const titleTerms = expandTitleTermsForSearch(title);
-  const primaryTitle = quoteIfNeeded(title);
+  const semantics = resolveVacancyRoleSemantics(title);
   const site = config.linkedInProfileSiteConstraint;
+  const locTerm = location ? quoteIfNeeded(location) : "Nederland";
 
   const queries: string[] = [];
 
-  // Query 1: volledige titel + locatie
-  if (location) {
-    queries.push(`${site} ${primaryTitle} ${quoteIfNeeded(location)}`);
-  } else {
-    queries.push(`${site} ${primaryTitle} Nederland`);
+  queries.push(`${site} ${quoteIfNeeded(title)} ${locTerm}`);
+
+  const altPhrases = semantics.searchPhrases.filter(
+    (p) => p.toLowerCase() !== title.toLowerCase() && (p.includes(" ") || p.length >= 5),
+  );
+
+  for (const phrase of altPhrases.slice(0, 2)) {
+    queries.push(`${site} ${quoteIfNeeded(phrase)} ${locTerm}`);
   }
 
-  // Query 2: top skill + titelfragment + locatie
   if (skillTerms.length > 0) {
     const skill = quoteIfNeeded(skillTerms[0]!);
-    const fragment = titleTerms[0] ? quoteIfNeeded(titleTerms[0]) : primaryTitle;
-    queries.push(`${site} ${skill} ${fragment} ${location ? quoteIfNeeded(location) : "Nederland"}`);
+    queries.push(`${site} ${skill} ${quoteIfNeeded(title)} ${locTerm}`);
   }
 
-  // Query 3: synoniemen/varianten titel + locatie
-  const altTitle = titleTerms.find((t) => !title.toLowerCase().includes(t)) ?? titleTerms[1];
-  if (altTitle) {
-    queries.push(
-      `${site} ${quoteIfNeeded(altTitle)} ${location ? quoteIfNeeded(location) : "Nederland"} professional`,
-    );
-  } else if (skillTerms.length > 1) {
-    queries.push(
-      `${site} ${quoteIfNeeded(skillTerms[1]!)} ${primaryTitle} ${location ? quoteIfNeeded(location) : ""}`.trim(),
-    );
+  for (const anchor of semantics.domainAnchors) {
+    if (!isAllowedStandaloneSearchTerm(anchor, semantics)) continue;
+    if (queries.length >= config.maxQueries) break;
+    const q = `${site} ${quoteIfNeeded(anchor)} ${locTerm}`;
+    if (!queries.includes(q)) queries.push(q);
   }
 
   const uniqueQueries = [...new Set(queries.map((q) => q.replace(/\s+/g, " ").trim()))].slice(

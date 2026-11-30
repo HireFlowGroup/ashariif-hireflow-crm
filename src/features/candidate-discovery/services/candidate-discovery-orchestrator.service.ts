@@ -126,7 +126,7 @@ export async function executeCandidateSourcingRun(
       })),
       proposalCount: inserted.length,
       belowThresholdCount: rankOutcome.belowMinScoreCount,
-      ineligibleCount: rankOutcome.irrelevantCount,
+      ineligibleCount: rankOutcome.ineligibleCount + rankOutcome.irrelevantCount,
       duplicateUrlCount:
         rankOutcome.duplicateUrlCount,
       providerFailures: searchOutcome.providerFailures,
