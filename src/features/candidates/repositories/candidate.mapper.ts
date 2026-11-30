@@ -1,6 +1,8 @@
 import type { Database } from "@/types/database";
-import type { Candidate, CandidateId, CandidateStatus } from "@/features/candidates/domain";
+import type { Candidate, CandidateId, CandidateMatchTier, CandidateStatus } from "@/features/candidates/domain";
 import { toCandidateId } from "@/features/candidates/domain";
+import type { RecruitmentStatus } from "@/features/candidates/domain/recruitment-status";
+import { isRecruitmentStatus } from "@/features/candidates/domain/recruitment-status";
 
 type CandidateRow = Database["public"]["Tables"]["candidates"]["Row"] & {
   candidate_current_role?: string | null;
@@ -13,6 +15,11 @@ type CandidateRow = Database["public"]["Tables"]["candidates"]["Row"] & {
   availability?: string | null;
   owner_id?: string | null;
   linkedin_url?: string | null;
+  current_employer?: string | null;
+  sourcing_match_score?: number | null;
+  sourcing_match_tier?: string | null;
+  recruitment_status?: string | null;
+  notes?: string | null;
 };
 
 function parseSkills(value: unknown): string[] {
@@ -30,7 +37,11 @@ export function mapCandidateRowToDomain(row: CandidateRow): Candidate {
     phone: row.phone,
     source: row.source,
     status: row.status as CandidateStatus,
+    recruitmentStatus: isRecruitmentStatus(row.recruitment_status ?? "")
+      ? (row.recruitment_status as RecruitmentStatus)
+      : "new",
     candidateCurrentRole: row.candidate_current_role ?? null,
+    currentEmployer: row.current_employer ?? null,
     location: row.location ?? null,
     summary: row.summary ?? null,
     skills: parseSkills(row.skills),
@@ -40,6 +51,14 @@ export function mapCandidateRowToDomain(row: CandidateRow): Candidate {
     availability: row.availability ?? null,
     ownerId: row.owner_id ?? null,
     linkedinUrl: row.linkedin_url ?? null,
+    sourcingMatchScore: row.sourcing_match_score ?? null,
+    sourcingMatchTier:
+      row.sourcing_match_tier === "strong_match"
+      || row.sourcing_match_tier === "potential_match"
+      || row.sourcing_match_tier === "needs_review"
+        ? (row.sourcing_match_tier as CandidateMatchTier)
+        : null,
+    notes: row.notes ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -60,6 +79,7 @@ export function buildCandidateInsertFromDiscovery(input: {
     linkedinUrl: string;
     sourceProvider: string | null;
     matchScore: number;
+    matchTier?: CandidateMatchTier | null;
   };
 }): CandidateRow {
   const verified = new Date().toISOString();
@@ -72,6 +92,7 @@ export function buildCandidateInsertFromDiscovery(input: {
     source: `linkedin_xray:${input.proposal.sourceProvider ?? "serp"}`,
     status: "new",
     candidate_current_role: input.proposal.candidateCurrentRole,
+    current_employer: input.proposal.currentEmployer ?? null,
     location: input.proposal.location,
     summary:
       [
@@ -90,5 +111,9 @@ export function buildCandidateInsertFromDiscovery(input: {
     availability: null,
     owner_id: input.ownerId,
     linkedin_url: input.proposal.linkedinUrl,
+    sourcing_match_score: input.proposal.matchScore,
+    sourcing_match_tier: input.proposal.matchTier ?? null,
+    recruitment_status: "new",
+    notes: null,
   } as CandidateRow;
 }

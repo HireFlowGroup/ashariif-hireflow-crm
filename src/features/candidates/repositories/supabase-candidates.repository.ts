@@ -2,11 +2,15 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type {
   Candidate,
+  CandidateCrmListItem,
+  CandidateDetailView,
   CandidateId,
+  CandidateVacancyLink,
   CreateCandidateFromDiscoveryInput,
   ListCandidatesInput,
   ListCandidatesResult,
 } from "@/features/candidates/domain";
+import type { RecruitmentStatus } from "@/features/candidates/domain/recruitment-status";
 import {
   buildCandidateInsertFromDiscovery,
   mapCandidateRowToDomain,
@@ -102,6 +106,7 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
         linkedinUrl: input.proposal.linkedinUrl,
         sourceProvider: input.proposal.sourceProvider,
         matchScore: input.proposal.matchScore,
+        matchTier: input.proposal.matchTier,
       },
     });
 
@@ -121,12 +126,27 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
       owner_id: row.owner_id,
     };
 
+    const crmFields = {
+      current_employer: (row as { current_employer?: string | null }).current_employer ?? null,
+      sourcing_match_score: (row as { sourcing_match_score?: number | null }).sourcing_match_score ?? null,
+      sourcing_match_tier: (row as { sourcing_match_tier?: string | null }).sourcing_match_tier ?? null,
+      recruitment_status: "new",
+      notes: null,
+    };
+
     let { data, error } = await this.client
       .from("candidates")
-      .insert({ ...baseInsert, linkedin_url: row.linkedin_url } as never)
+      .insert({ ...baseInsert, ...crmFields, linkedin_url: row.linkedin_url } as never)
       .select("*")
       .single();
 
+    if (error?.message?.includes("linkedin_url") || error?.message?.includes("sourcing_") || error?.message?.includes("recruitment_status")) {
+      ({ data, error } = await this.client
+        .from("candidates")
+        .insert({ ...baseInsert, linkedin_url: row.linkedin_url } as never)
+        .select("*")
+        .single());
+    }
     if (error?.message?.includes("linkedin_url")) {
       ({ data, error } = await this.client
         .from("candidates")
@@ -143,5 +163,241 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
     }
 
     return mapCandidateRowToDomain(data);
+  }
+
+  async listCrm(
+    organizationId: string,
+    input: { vacancyId?: string; limit?: number; offset?: number; savedOnly?: boolean },
+  ): Promise<{ items: CandidateCrmListItem[]; total: number }> {
+    const limit = input.limit ?? 100;
+    const offset = input.offset ?? 0;
+
+    if (input.vacancyId) {
+      const { data: pipelineRows, error, count } = await this.client
+        .from("pipeline_entries")
+        .select("candidate_id, vacancy_id, stage, created_at", { count: "exact" })
+        .eq("organization_id", organizationId)
+        .eq("vacancy_id", input.vacancyId)
+        .order("created_at", { ascending: false })
+        .range(offset, offset + limit - 1);
+
+      if (error) {
+        throw new CandidatesRepositoryError("Vacature-kandidaten konden niet worden opgehaald.");
+      }
+
+      const candidateIds = [...new Set((pipelineRows ?? []).map((row) => row.candidate_id as string))];
+      const { data: vacancyRow } = await this.client
+        .from("vacancies")
+        .select("id, title, location")
+        .eq("organization_id", organizationId)
+        .eq("id", input.vacancyId)
+        .maybeSingle();
+
+      const candidateMap = new Map<string, ReturnType<typeof mapCandidateRowToDomain>>();
+      if (candidateIds.length > 0) {
+        const { data: candidateRows } = await this.client
+          .from("candidates")
+          .select("*")
+          .eq("organization_id", organizationId)
+          .in("id", candidateIds);
+        for (const row of candidateRows ?? []) {
+          candidateMap.set(row.id as string, mapCandidateRowToDomain(row as never));
+        }
+      }
+
+      const primaryVacancy = vacancyRow
+        ? {
+            vacancyId: vacancyRow.id as string,
+            vacancyTitle: vacancyRow.title as string,
+            vacancyLocation: (vacancyRow.location as string | null) ?? null,
+            pipelineStage: "screening",
+            linkedAt: "",
+          }
+        : null;
+
+      const items: CandidateCrmListItem[] = (pipelineRows ?? [])
+        .map((row) => {
+          const domain = candidateMap.get(row.candidate_id as string);
+          if (!domain) return null;
+          return {
+            ...domain,
+            primaryVacancy: primaryVacancy
+              ? {
+                  ...primaryVacancy,
+                  pipelineStage: row.stage as string,
+                  linkedAt: row.created_at as string,
+                }
+              : null,
+          };
+        })
+        .filter((row): row is CandidateCrmListItem => row !== null);
+
+      return { items, total: count ?? items.length };
+    }
+
+    let query = this.client
+      .from("candidates")
+      .select("*", { count: "exact" })
+      .eq("organization_id", organizationId)
+      .order("updated_at", { ascending: false })
+      .range(offset, offset + limit - 1);
+
+    if (input.savedOnly) {
+      query = query.ilike("source", "linkedin_xray%");
+    }
+
+    const { data: candidates, error, count } = await query;
+    if (error) {
+      throw new CandidatesRepositoryError("Kandidaten konden niet worden opgehaald.");
+    }
+
+    const ids = (candidates ?? []).map((c) => c.id);
+    const pipelineByCandidate = new Map<string, CandidateVacancyLink>();
+
+    if (ids.length > 0) {
+      const { data: pipelines } = await this.client
+        .from("pipeline_entries")
+        .select("candidate_id, vacancy_id, stage, created_at")
+        .eq("organization_id", organizationId)
+        .in("candidate_id", ids)
+        .order("created_at", { ascending: false });
+
+      const vacancyIds = [...new Set((pipelines ?? []).map((p) => p.vacancy_id as string))];
+      const vacancyMap = new Map<string, { id: string; title: string; location: string | null }>();
+      if (vacancyIds.length > 0) {
+        const { data: vacancyRows } = await this.client
+          .from("vacancies")
+          .select("id, title, location")
+          .eq("organization_id", organizationId)
+          .in("id", vacancyIds);
+        for (const v of vacancyRows ?? []) {
+          vacancyMap.set(v.id as string, {
+            id: v.id as string,
+            title: v.title as string,
+            location: (v.location as string | null) ?? null,
+          });
+        }
+      }
+
+      for (const row of pipelines ?? []) {
+        const cid = row.candidate_id as string;
+        if (pipelineByCandidate.has(cid)) continue;
+        const vacancy = vacancyMap.get(row.vacancy_id as string);
+        if (!vacancy) continue;
+        pipelineByCandidate.set(cid, {
+          vacancyId: vacancy.id,
+          vacancyTitle: vacancy.title,
+          vacancyLocation: vacancy.location,
+          pipelineStage: row.stage as string,
+          linkedAt: row.created_at as string,
+        });
+      }
+    }
+
+    const items = (candidates ?? []).map((row) => {
+      const domain = mapCandidateRowToDomain(row as never);
+      return { ...domain, primaryVacancy: pipelineByCandidate.get(domain.id) ?? null };
+    });
+
+    return { items, total: count ?? items.length };
+  }
+
+  async updateCrmFields(
+    organizationId: string,
+    candidateId: CandidateId,
+    patch: { recruitmentStatus?: RecruitmentStatus; notes?: string | null },
+  ): Promise<Candidate> {
+    const payload: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    if (patch.recruitmentStatus) payload.recruitment_status = patch.recruitmentStatus;
+    if (patch.notes !== undefined) payload.notes = patch.notes;
+
+    let { data, error } = await this.client
+      .from("candidates")
+      .update(payload as never)
+      .eq("organization_id", organizationId)
+      .eq("id", candidateId)
+      .select("*")
+      .maybeSingle();
+
+    if (error?.message?.includes("recruitment_status") || error?.message?.includes("notes")) {
+      const { recruitment_status: _r, notes: _n, ...rest } = payload;
+      ({ data, error } = await this.client
+        .from("candidates")
+        .update(rest as never)
+        .eq("organization_id", organizationId)
+        .eq("id", candidateId)
+        .select("*")
+        .maybeSingle());
+    }
+
+    if (error || !data) {
+      throw new CandidatesRepositoryError("Kandidaat kon niet worden bijgewerkt.");
+    }
+    return mapCandidateRowToDomain(data);
+  }
+
+  async getDetail(organizationId: string, candidateId: CandidateId): Promise<CandidateDetailView | null> {
+    const candidate = await this.getById(organizationId, candidateId);
+    if (!candidate) return null;
+
+    const { data: pipelines } = await this.client
+      .from("pipeline_entries")
+      .select("vacancy_id, stage, created_at")
+      .eq("organization_id", organizationId)
+      .eq("candidate_id", candidateId)
+      .order("created_at", { ascending: false });
+
+    const vacancyIds = [...new Set((pipelines ?? []).map((p) => p.vacancy_id as string))];
+    const vacancyMap = new Map<string, { id: string; title: string; location: string | null }>();
+    if (vacancyIds.length > 0) {
+      const { data: vacancyRows } = await this.client
+        .from("vacancies")
+        .select("id, title, location")
+        .eq("organization_id", organizationId)
+        .in("id", vacancyIds);
+      for (const v of vacancyRows ?? []) {
+        vacancyMap.set(v.id as string, {
+          id: v.id as string,
+          title: v.title as string,
+          location: (v.location as string | null) ?? null,
+        });
+      }
+    }
+
+    const vacancies: CandidateVacancyLink[] = (pipelines ?? [])
+      .map((row) => {
+        const vacancy = vacancyMap.get(row.vacancy_id as string);
+        if (!vacancy) return null;
+        return {
+          vacancyId: vacancy.id,
+          vacancyTitle: vacancy.title,
+          vacancyLocation: vacancy.location,
+          pipelineStage: row.stage as string,
+          linkedAt: row.created_at as string,
+        };
+      })
+      .filter((v): v is CandidateVacancyLink => v !== null);
+
+    const { data: proposals } = await this.client
+      .from("candidate_discovery_proposals")
+      .select("id, reviewed_at, created_at")
+      .eq("organization_id", organizationId)
+      .eq("saved_candidate_id", candidateId)
+      .order("created_at", { ascending: false });
+
+    const discoveryProposalIds = (proposals ?? []).map((p) => p.id as string);
+
+    const activities: CandidateDetailView["activities"] = [
+      { at: candidate.createdAt, label: "Kandidaat aangemaakt in CRM" },
+      { at: candidate.updatedAt, label: "Profiel bijgewerkt" },
+    ];
+    for (const p of proposals ?? []) {
+      if (p.reviewed_at) {
+        activities.push({ at: p.reviewed_at as string, label: "Discovery-voorstel opgeslagen" });
+      }
+    }
+    activities.sort((a, b) => (a.at < b.at ? 1 : -1));
+
+    return { candidate, vacancies, discoveryProposalIds, activities };
   }
 }

@@ -28,6 +28,8 @@ const baseProfile: ParsedSerpProfile = {
   firstName: "Onbekend",
   lastName: "Onbekend",
   candidateCurrentRole: "Senior Software Engineer",
+  currentEmployer: null,
+  relevantExperience: null,
   location: null,
   summary: "TypeScript developer",
   skills: ["typescript"],

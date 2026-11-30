@@ -17,6 +17,7 @@ import {
   formatSalaryRange,
 } from "@/lib/vacancies/format";
 import { authRoutes } from "@/config/navigation";
+import { VacancyLinkedCandidates } from "@/components/vacancies/vacancy-linked-candidates";
 
 export const metadata: Metadata = {
   title: "Vacature",
@@ -118,6 +119,12 @@ export default async function VacancyDetailPage({ params }: VacancyDetailPagePro
           </section>
         </div>
       </div>
+
+      <VacancyLinkedCandidates
+        context={context}
+        vacancyId={vacancyId}
+        vacancyTitle={vacancy.title}
+      />
 
       <Link
         href="/vacancies"

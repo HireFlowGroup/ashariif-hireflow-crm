@@ -1,3 +1,5 @@
+import type { RecruitmentStatus } from "@/features/candidates/domain/recruitment-status";
+
 export type CandidateId = string & { readonly __brand: "CandidateId" };
 
 export function toCandidateId(value: string): CandidateId {
@@ -12,6 +14,8 @@ export type CandidateStatus =
   | "hired"
   | "rejected";
 
+export type CandidateMatchTier = "strong_match" | "potential_match" | "needs_review";
+
 export type Candidate = {
   id: CandidateId;
   organizationId: string;
@@ -21,7 +25,9 @@ export type Candidate = {
   phone: string | null;
   source: string | null;
   status: CandidateStatus;
+  recruitmentStatus: RecruitmentStatus;
   candidateCurrentRole: string | null;
+  currentEmployer: string | null;
   location: string | null;
   summary: string | null;
   skills: string[];
@@ -31,8 +37,35 @@ export type Candidate = {
   availability: string | null;
   ownerId: string | null;
   linkedinUrl: string | null;
+  sourcingMatchScore: number | null;
+  sourcingMatchTier: CandidateMatchTier | null;
+  notes: string | null;
   createdAt: string;
   updatedAt: string;
+};
+
+export type CandidateVacancyLink = {
+  vacancyId: string;
+  vacancyTitle: string;
+  vacancyLocation: string | null;
+  pipelineStage: string;
+  linkedAt: string;
+};
+
+export type CandidateCrmListItem = Candidate & {
+  primaryVacancy: CandidateVacancyLink | null;
+};
+
+export type CandidateActivityEntry = {
+  at: string;
+  label: string;
+};
+
+export type CandidateDetailView = {
+  candidate: Candidate;
+  vacancies: CandidateVacancyLink[];
+  discoveryProposalIds: string[];
+  activities: CandidateActivityEntry[];
 };
 
 export type CreateCandidateFromDiscoveryInput = {
