@@ -77,7 +77,7 @@ export async function mergeCandidatesIntoPrimary(
     const priorNotes = ((primary as { notes?: string | null }).notes as string | null) ?? "";
     const archiveNotes = `${mergeNote}${priorNotes ? `\n\n${priorNotes}` : ""}`;
 
-    let archivePayload = {
+    const archivePayload = {
       recruitment_status: "archived" as const,
       notes: archiveNotes.slice(0, 8000),
       updated_at: new Date().toISOString(),

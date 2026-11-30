@@ -400,7 +400,7 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
       })
       .filter((v): v is CandidateVacancyLink => v !== null);
 
-    let { data: proposals, error: proposalsError } = await this.client
+    const proposalsQuery = await this.client
       .from("candidate_discovery_proposals")
       .select(
         "id, vacancy_id, match_score, match_tier, match_rationale, serp_title, linkedin_url, reviewed_at, created_at",
@@ -408,6 +408,8 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
       .eq("organization_id", organizationId)
       .eq("saved_candidate_id", candidateId)
       .order("created_at", { ascending: false });
+    let proposals = proposalsQuery.data;
+    const proposalsError = proposalsQuery.error;
 
     if (proposalsError) {
       ({ data: proposals } = await this.client
