@@ -48,8 +48,11 @@ export type ProfileEvidenceAssessment = {
   rejectionReason: string | null;
 };
 
+export type CandidateMatchTier = "strong_match" | "potential_match" | "needs_review";
+
 export type RankedCandidateProposal = {
   rank: number;
+  matchTier: CandidateMatchTier;
   linkedinUrl: string;
   profile: ParsedSerpProfile;
   matchInput: CandidateMatchInput;
@@ -94,6 +97,7 @@ export type CandidateDiscoveryRankOutcome = {
   proposals: RankedCandidateProposal[];
   belowMinScoreCount: number;
   ineligibleCount: number;
+  irrelevantCount: number;
   duplicateUrlCount: number;
   minMatchScoreUsed: number;
 };

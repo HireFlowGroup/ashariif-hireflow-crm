@@ -66,6 +66,7 @@ export type CandidateDiscoveryProposalRow = {
   match_risks: unknown;
   match_missing_info: unknown;
   match_rationale: unknown;
+  match_tier?: string;
   approval_status: string;
   saved_candidate_id: string | null;
   reviewed_at: string | null;
@@ -171,6 +172,10 @@ export function mapProposalRowToDomain(row: CandidateDiscoveryProposalRow): Cand
     matchRisks: parseStringArray(row.match_risks),
     matchMissingInfo: parseStringArray(row.match_missing_info),
     matchRationale: parseStringArray(row.match_rationale),
+    matchTier:
+      row.match_tier === "strong_match" || row.match_tier === "potential_match" || row.match_tier === "needs_review"
+        ? row.match_tier
+        : "needs_review",
     approvalStatus: row.approval_status as CandidateDiscoveryProposalStatus,
     savedCandidateId: row.saved_candidate_id,
     reviewedAt: row.reviewed_at,
@@ -214,6 +219,7 @@ export function rankedProposalToInsertRow(
     match_risks: ranked.match.risks,
     match_missing_info: ranked.match.missingInfo,
     match_rationale: ranked.matchRationale,
+    match_tier: ranked.matchTier,
     approval_status: "proposed",
     saved_candidate_id: null,
     reviewed_at: null,

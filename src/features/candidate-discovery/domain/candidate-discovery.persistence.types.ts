@@ -72,6 +72,7 @@ export type CandidateDiscoveryProposal = {
   matchRisks: string[];
   matchMissingInfo: string[];
   matchRationale: string[];
+  matchTier: "strong_match" | "potential_match" | "needs_review";
   approvalStatus: CandidateDiscoveryProposalStatus;
   savedCandidateId: string | null;
   reviewedAt: string | null;
@@ -103,6 +104,13 @@ export type UpdateCandidateDiscoveryRunInput = {
   errorMessage?: string | null;
   startedAt?: string | null;
   completedAt?: string | null;
+  serpItemCache?: Array<{
+    title: string;
+    url: string;
+    description: string;
+    sourceQuery: string;
+    sourceProvider: string | null;
+  }>;
 };
 
 export type InsertProposalsFromRankInput = {

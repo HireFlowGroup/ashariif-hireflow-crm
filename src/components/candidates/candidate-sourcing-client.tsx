@@ -36,6 +36,7 @@ type Proposal = {
   relevantExperience: string | null;
   linkedinUrl: string;
   matchScore: number;
+  matchTier?: "strong_match" | "potential_match" | "needs_review";
   matchRationale: string[];
   matchStrongPoints: string[];
   matchRisks: string[];
@@ -79,6 +80,7 @@ export function CandidateSourcingClient() {
   const [minScore, setMinScore] = useState(0);
   const [filterText, setFilterText] = useState("");
   const [onlyWithLocation, setOnlyWithLocation] = useState(false);
+  const [tierFilter, setTierFilter] = useState<"all" | "strong_match" | "potential_match" | "needs_review">("all");
 
   useEffect(() => {
     void (async () => {
@@ -156,6 +158,7 @@ export function CandidateSourcingClient() {
     const q = filterText.trim().toLowerCase();
     let rows = proposals.filter((p) => p.matchScore >= minScore);
     if (onlyWithLocation) rows = rows.filter((p) => Boolean(p.location));
+    if (tierFilter !== "all") rows = rows.filter((p) => (p.matchTier ?? "needs_review") === tierFilter);
     if (q) {
       rows = rows.filter((p) => {
         const blob = [
@@ -379,6 +382,16 @@ export function CandidateSourcingClient() {
                 <input type="checkbox" checked={onlyWithLocation} onChange={(e) => setOnlyWithLocation(e.target.checked)} />
                 Alleen met locatie in SERP
               </label>
+              <select
+                className="h-8 rounded-md border bg-background px-2 text-xs"
+                value={tierFilter}
+                onChange={(e) => setTierFilter(e.target.value as typeof tierFilter)}
+              >
+                <option value="all">Alle categorieën</option>
+                <option value="strong_match">Strong match</option>
+                <option value="potential_match">Potential match</option>
+                <option value="needs_review">Needs review</option>
+              </select>
               <Button
                 variant="ghost"
                 size="sm"
@@ -467,6 +480,18 @@ function ResultsListHeader(props: { count: number; total: number; run: RunMeta |
   );
 }
 
+function TierBadge(props: { tier?: Proposal["matchTier"] }) {
+  const tier = props.tier ?? "needs_review";
+  const label =
+    tier === "strong_match" ? "Strong match" : tier === "potential_match" ? "Potential match" : "Needs review";
+  const variant = tier === "strong_match" ? "default" : tier === "potential_match" ? "secondary" : "outline";
+  return (
+    <Badge variant={variant} className="text-[10px] font-normal">
+      {label}
+    </Badge>
+  );
+}
+
 function ProposalTableRow(props: {
   proposal: Proposal;
   selected: boolean;
@@ -495,7 +520,8 @@ function ProposalTableRow(props: {
         <td className="p-2 text-muted-foreground">{p.candidateCurrentRole ?? "—"}</td>
         <td className="p-2 text-muted-foreground">{p.currentEmployer ?? "—"}</td>
         <td className="p-2">{p.location ?? "—"}</td>
-        <td className="p-2">
+        <td className="p-2 space-y-1">
+          <TierBadge tier={p.matchTier} />
           <Badge variant="secondary">{p.matchScore}</Badge>
         </td>
         <td className="p-2 text-xs text-muted-foreground">{p.sourceProvider ?? "—"}</td>

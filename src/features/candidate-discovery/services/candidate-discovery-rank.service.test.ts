@@ -52,15 +52,15 @@ describe("rankCandidateDiscoveryResults", () => {
 
     expect(ranked.proposals.length).toBeLessThanOrEqual(5);
     for (const proposal of ranked.proposals) {
-      expect(proposal.match.matchScore).toBeGreaterThanOrEqual(45);
+      expect(proposal.matchTier).toBeTruthy();
       expect(proposal.matchRationale.length).toBeGreaterThan(0);
-      expect(proposal.matchRationale[0]).toMatch(/Score \d+\/100/);
+      expect(proposal.matchRationale[0]).toMatch(/Categorie:/);
       expect(proposal.sourceProvider).toBeTruthy();
     }
     expect(ranked.duplicateUrlCount).toBeGreaterThanOrEqual(1);
   });
 
-  it("excludes profiles with only role title and no secondary evidence", () => {
+  it("includes role-only SERP hits as needs_review instead of excluding", () => {
     const onlyRole = {
       title: "Senior Software Engineer | LinkedIn",
       url: "https://www.linkedin.com/in/only-title-no-evidence",
@@ -84,7 +84,8 @@ describe("rankCandidateDiscoveryResults", () => {
       maxCandidates: 5,
     });
 
-    expect(ranked.proposals).toHaveLength(0);
-    expect(ranked.ineligibleCount).toBe(1);
+    expect(ranked.proposals.length).toBeGreaterThanOrEqual(1);
+    expect(["needs_review", "potential_match"]).toContain(ranked.proposals[0]!.matchTier);
+    expect(ranked.irrelevantCount).toBe(0);
   });
 });

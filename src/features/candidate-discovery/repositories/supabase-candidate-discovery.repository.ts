@@ -89,14 +89,26 @@ export class SupabaseCandidateDiscoveryRepository implements CandidateDiscoveryR
     if (patch.errorMessage !== undefined) updatePayload.error_message = patch.errorMessage;
     if (patch.startedAt !== undefined) updatePayload.started_at = patch.startedAt;
     if (patch.completedAt !== undefined) updatePayload.completed_at = patch.completedAt;
+    if (patch.serpItemCache !== undefined) updatePayload.serp_item_cache = patch.serpItemCache;
 
-    const { data, error } = await this.client
+    let { data, error } = await this.client
       .from("candidate_discovery_runs")
       .update(updatePayload as never)
       .eq("id", runId)
       .eq("organization_id", organizationId)
       .select("*")
       .single();
+
+    if (error?.message?.includes("serp_item_cache")) {
+      const { serp_item_cache: _c, ...rest } = updatePayload;
+      ({ data, error } = await this.client
+        .from("candidate_discovery_runs")
+        .update(rest as never)
+        .eq("id", runId)
+        .eq("organization_id", organizationId)
+        .select("*")
+        .single());
+    }
 
     if (error || !data) {
       throw new CandidateDiscoveryRepositoryError("Discovery-run kon niet worden bijgewerkt.");
@@ -165,6 +177,16 @@ export class SupabaseCandidateDiscoveryRepository implements CandidateDiscoveryR
         .insert(payload as never)
         .select("*")
         .maybeSingle();
+
+      if (error?.message?.includes("match_tier")) {
+        const { match_tier: _t, ...rest } = payload;
+        payload = rest;
+        ({ data, error } = await this.client
+          .from("candidate_discovery_proposals")
+          .insert(payload as never)
+          .select("*")
+          .maybeSingle());
+      }
 
       if (error?.message?.includes("current_employer") || error?.message?.includes("relevant_experience")) {
         const { current_employer: _e, relevant_experience: _x, ...rest } = payload;

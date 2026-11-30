@@ -117,9 +117,16 @@ export async function executeCandidateSourcingRun(
         rawItems: searchOutcome.items.length,
         budget,
       },
+      serpItemCache: searchOutcome.items.slice(0, 250).map((item) => ({
+        title: item.title,
+        url: item.url,
+        description: item.description,
+        sourceQuery: item.sourceQuery,
+        sourceProvider: item.sourceProvider,
+      })),
       proposalCount: inserted.length,
       belowThresholdCount: rankOutcome.belowMinScoreCount,
-      ineligibleCount: rankOutcome.ineligibleCount,
+      ineligibleCount: rankOutcome.irrelevantCount,
       duplicateUrlCount:
         rankOutcome.duplicateUrlCount,
       providerFailures: searchOutcome.providerFailures,
