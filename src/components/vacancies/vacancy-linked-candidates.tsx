@@ -1,12 +1,13 @@
 import Link from "next/link";
 
 import { buttonVariants } from "@/components/ui/button";
+import { MatchTierBadge } from "@/components/candidates/match-tier-badge";
+import { RecruitmentPipelineBadge } from "@/components/candidates/recruitment-pipeline-badge";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { CandidateContext } from "@/features/candidates/domain";
 import { formatCandidateDisplayName } from "@/features/candidates/domain/candidate-display";
 import { createCandidatesService } from "@/features/candidates/create-candidates-service";
-import { MATCH_TIER_LABELS, recruitmentStatusLabel } from "@/features/candidates/domain/recruitment-status";
 
 export async function VacancyLinkedCandidates(props: {
   context: CandidateContext;
@@ -22,7 +23,7 @@ export async function VacancyLinkedCandidates(props: {
   });
 
   return (
-    <section className="rounded-xl border bg-card p-5 space-y-3">
+    <section className="hf-surface space-y-3 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-semibold">Gekoppelde kandidaten</h2>
@@ -46,9 +47,9 @@ export async function VacancyLinkedCandidates(props: {
       {items.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nog geen gekoppelde kandidaten.</p>
       ) : (
-        <div className="overflow-x-auto rounded-md border">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/40 text-left text-xs uppercase text-muted-foreground">
+        <div className="overflow-x-auto">
+          <table className="hf-data-table">
+            <thead>
               <tr>
                 <th className="p-2">Naam</th>
                 <th className="p-2">Functie</th>
@@ -69,18 +70,16 @@ export async function VacancyLinkedCandidates(props: {
                     {c.currentEmployer ? ` · ${c.currentEmployer}` : ""}
                   </td>
                   <td className="p-2 space-x-1">
-                    {c.sourcingMatchTier ? (
-                      <Badge variant="outline" className="text-[10px]">
-                        {MATCH_TIER_LABELS[c.sourcingMatchTier] ?? c.sourcingMatchTier}
-                      </Badge>
-                    ) : null}
+                    <MatchTierBadge tier={c.sourcingMatchTier} />
                     {c.sourcingMatchScore != null ? (
                       <Badge variant="secondary" className="text-[10px]">
                         {c.sourcingMatchScore}
                       </Badge>
                     ) : null}
                   </td>
-                  <td className="p-2 text-xs">{recruitmentStatusLabel(c.recruitmentStatus)}</td>
+                  <td className="p-2 text-xs">
+                    <RecruitmentPipelineBadge status={c.recruitmentStatus} />
+                  </td>
                 </tr>
               ))}
             </tbody>

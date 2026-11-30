@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ExternalLink, Loader2, Merge, Search } from "lucide-react";
 
+import { MatchTierBadge } from "@/components/candidates/match-tier-badge";
+import { RecruitmentPipelineBadge } from "@/components/candidates/recruitment-pipeline-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -197,7 +199,7 @@ export function SavedCandidatesClient(props: { initialVacancyId?: string }) {
         {total} kandidaat/kandidaten in CRM (zonder onbevestigde placeholder-namen).
       </p>
 
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+      <div className="hf-surface grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-4">
         <div className="space-y-1">
           <Label htmlFor="crm-search">Zoeken</Label>
           <div className="relative">
@@ -327,9 +329,9 @@ export function SavedCandidatesClient(props: { initialVacancyId?: string }) {
 
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
-      <div className="overflow-x-auto rounded-md border">
-        <table className="w-full text-sm">
-          <thead className="bg-muted/50 text-left text-xs uppercase text-muted-foreground">
+      <div className="hf-surface overflow-x-auto p-0">
+        <table className="hf-data-table">
+          <thead>
             <tr>
               <th className="p-2 w-8">
                 <input type="checkbox" checked={selected.size === rows.length && rows.length > 0} onChange={toggleAll} />
@@ -368,11 +370,7 @@ export function SavedCandidatesClient(props: { initialVacancyId?: string }) {
                   <td className="p-2 text-muted-foreground">{row.currentEmployer ?? "—"}</td>
                   <td className="p-2">{row.location ?? "—"}</td>
                   <td className="p-2 space-y-1">
-                    {row.sourcingMatchTier ? (
-                      <Badge variant="outline" className="text-[10px] font-normal">
-                        {MATCH_TIER_LABELS[row.sourcingMatchTier] ?? row.sourcingMatchTier}
-                      </Badge>
-                    ) : null}
+                  <MatchTierBadge tier={row.sourcingMatchTier} />
                     {row.sourcingMatchScore != null ? <Badge variant="secondary">{row.sourcingMatchScore}</Badge> : "—"}
                   </td>
                   <td className="p-2">
@@ -384,7 +382,9 @@ export function SavedCandidatesClient(props: { initialVacancyId?: string }) {
                       "—"
                     )}
                   </td>
-                  <td className="p-2">{recruitmentStatusLabel(row.recruitmentStatus)}</td>
+                  <td className="p-2">
+                  <RecruitmentPipelineBadge status={row.recruitmentStatus} />
+                </td>
                   <td className="p-2 max-w-[160px] truncate text-xs text-muted-foreground">{row.notes ?? "—"}</td>
                   <td className="p-2">
                     {row.linkedinUrl ? (

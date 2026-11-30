@@ -58,10 +58,13 @@ export function LoginForm() {
   }
 
   return (
-    <Card className="w-full max-w-md border-border/60 shadow-lg">
-      <CardHeader className="space-y-2 text-center">
-        <CardTitle className="text-2xl">{siteConfig.name}</CardTitle>
-        <CardDescription>Sign in to your recruitment workspace</CardDescription>
+    <Card className="w-full border-border/80 shadow-xl shadow-slate-900/10">
+      <CardHeader className="space-y-3 text-center">
+        <div className="mx-auto flex size-11 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+          <span className="text-sm font-bold">HF</span>
+        </div>
+        <CardTitle className="text-2xl font-semibold tracking-tight">{siteConfig.name}</CardTitle>
+        <CardDescription>Enterprise recruitment workspace</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">

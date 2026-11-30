@@ -13,11 +13,12 @@ export function CandidatesWorkspace(props: { initialVacancyId?: string; initialT
 
   return (
     <div className="space-y-4">
-      <div className="inline-flex rounded-lg border bg-muted/40 p-1">
+      <div className="hf-tab-list" role="tablist" aria-label="Kandidaten werkruimte">
         <Button
           type="button"
           size="sm"
           variant={tab === "sourcing" ? "default" : "ghost"}
+          className={tab === "sourcing" ? "hf-tab-trigger-active" : ""}
           onClick={() => setTab("sourcing")}
         >
           AI Candidate Sourcing
@@ -26,6 +27,7 @@ export function CandidatesWorkspace(props: { initialVacancyId?: string; initialT
           type="button"
           size="sm"
           variant={tab === "saved" ? "default" : "ghost"}
+          className={tab === "saved" ? "hf-tab-trigger-active" : ""}
           onClick={() => setTab("saved")}
         >
           Opgeslagen kandidaten

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { PageHeader } from "@/components/layout/page-header";
+import { WorkspacePage } from "@/components/layout/workspace-page";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -122,20 +122,19 @@ export function VacanciesOverview({ companies }: VacanciesOverviewProps) {
   const canGoNext = offset + limit < total;
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Vacatures"
-        description="Beheer open rollen per bedrijf: zoeken, filteren, aanmaken en archiveren."
-        actions={
-          <Link
-            href="/vacancies/new"
-            className={buttonVariants({ variant: "default" })}
-          >
-            Nieuwe vacature
-          </Link>
-        }
-      />
-
+    <WorkspacePage
+      title="Vacatures"
+      description="Beheer open rollen per bedrijf: zoeken, filteren, aanmaken en archiveren."
+      actions={
+        <Link
+          href="/vacancies/new"
+          className={buttonVariants({ variant: "default" })}
+        >
+          Nieuwe vacature
+        </Link>
+      }
+    >
+      <div className="space-y-6">
       <VacanciesFilters
         filters={filters}
         companies={companies}
@@ -190,6 +189,7 @@ export function VacanciesOverview({ companies }: VacanciesOverviewProps) {
           </div>
         </>
       )}
-    </div>
+      </div>
+    </WorkspacePage>
   );
 }

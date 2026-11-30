@@ -34,7 +34,7 @@ export function AppSidebar() {
   const pathname = usePathname();
 
   return (
-    <Sidebar collapsible="icon" variant="sidebar" className="border-r border-sidebar-border/80">
+    <Sidebar collapsible="icon" variant="sidebar" className="border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
       <SidebarHeader className="border-b border-sidebar-border/60">
         <SidebarMenu>
           <SidebarMenuItem>
@@ -42,12 +42,12 @@ export function AppSidebar() {
               size="lg"
               render={
                 <Link href="/dashboard">
-                  <div className="flex aspect-square size-8 items-center justify-center rounded-md bg-foreground text-background">
+                  <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
                     <Sparkles className="size-4" />
                   </div>
                   <div className="grid flex-1 text-left text-sm leading-tight">
-                    <span className="truncate font-semibold tracking-tight">{siteConfig.name}</span>
-                    <span className="truncate text-[11px] text-muted-foreground">
+                    <span className="truncate font-semibold tracking-tight text-sidebar-foreground">{siteConfig.name}</span>
+                    <span className="truncate text-[11px] text-sidebar-foreground/60">
                       Recruitment Intelligence
                     </span>
                   </div>
@@ -61,7 +61,7 @@ export function AppSidebar() {
       <SidebarContent className="gap-0">
         {navGroups.map((group) => (
           <SidebarGroup key={group.id} className="py-2">
-            <SidebarGroupLabel className="px-3 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
+            <SidebarGroupLabel className="px-3 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/50">
               {group.label}
             </SidebarGroupLabel>
             <SidebarGroupContent>
@@ -77,12 +77,18 @@ export function AppSidebar() {
                         isActive={isActive}
                         tooltip={item.title}
                         className={cn(
-                          "group h-8 rounded-md px-2.5 font-medium",
-                          isActive && "bg-sidebar-accent text-sidebar-accent-foreground",
+                          "group h-9 rounded-lg px-2.5 font-medium text-sidebar-foreground/80",
+                          isActive &&
+                            "border border-sidebar-border/80 bg-sidebar-accent text-sidebar-accent-foreground shadow-sm",
                         )}
                         render={
                           <Link href={item.href} className="flex w-full items-center gap-2.5">
-                            <item.icon className={cn("size-4 shrink-0", isActive ? "text-foreground" : "text-muted-foreground")} />
+                            <item.icon
+                              className={cn(
+                                "size-4 shrink-0",
+                                isActive ? "text-sidebar-accent-foreground" : "text-sidebar-foreground/60",
+                              )}
+                            />
                             <span className="truncate">{item.title}</span>
                             <ShortcutHint shortcut={item.shortcut} />
                           </Link>

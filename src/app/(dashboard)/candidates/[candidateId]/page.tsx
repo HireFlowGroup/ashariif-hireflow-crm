@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 
 import { CandidateDetailClient } from "@/components/candidates/candidate-detail-client";
-import { PageHeader } from "@/components/layout/page-header";
+import { WorkspacePage } from "@/components/layout/workspace-page";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { getAuthenticatedServiceContext } from "@/lib/api/authenticated-context";
@@ -27,15 +27,16 @@ export default async function CandidateDetailPage({ params }: Props) {
   if (!candidate) notFound();
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={`${candidate.firstName} ${candidate.lastName}`}
-        description="Kandidaatprofiel, vacaturekoppelingen en outreach (handmatig)."
-      />
+    <WorkspacePage
+      title={`${candidate.firstName} ${candidate.lastName}`}
+      description="Kandidaatprofiel, vacaturekoppelingen en outreach (handmatig)."
+      actions={
+        <Link href="/candidates" className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
+          ← Terug naar CRM
+        </Link>
+      }
+    >
       <CandidateDetailClient candidateId={candidateId} />
-      <Link href="/candidates" className={cn(buttonVariants({ variant: "link" }), "px-0")}>
-        ← Terug naar Candidates
-      </Link>
-    </div>
+    </WorkspacePage>
   );
 }

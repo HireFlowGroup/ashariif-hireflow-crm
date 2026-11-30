@@ -21,7 +21,9 @@ export async function DashboardShell({ children }: { children: ReactNode }) {
         <AppSidebar />
         <SidebarInset className="min-h-svh bg-background">
           <DashboardHeader user={user} />
-          <main className="flex flex-1 flex-col">{children}</main>
+          <main className="flex flex-1 flex-col bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-primary/[0.03] via-background to-background">
+            {children}
+          </main>
         </SidebarInset>
       </SidebarProvider>
     </AppShellClient>

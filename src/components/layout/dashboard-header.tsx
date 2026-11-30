@@ -18,7 +18,7 @@ export function DashboardHeader({ user }: DashboardHeaderProps) {
   const { setOpen } = useCommandPalette();
 
   return (
-    <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b border-border/60 bg-background/80 px-3 backdrop-blur-md supports-[backdrop-filter]:bg-background/70">
+    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-border/80 bg-card/90 px-4 shadow-sm shadow-slate-900/5 backdrop-blur-md supports-[backdrop-filter]:bg-card/80">
       <SidebarTrigger className="-ml-0.5 size-8" />
 
       <button
