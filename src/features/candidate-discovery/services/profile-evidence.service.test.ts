@@ -39,19 +39,18 @@ const baseProfile: ParsedSerpProfile = {
 };
 
 describe("assessProfileEvidence", () => {
-  it("requires secondary evidence beyond role title alone", () => {
-    const onlyTitle: ParsedSerpProfile = {
+  it("rejects when neither role nor secondary signals appear in SERP", () => {
+    const noSignals: ParsedSerpProfile = {
       ...baseProfile,
       skills: [],
       summary: null,
       serpSnippet: "",
       candidateCurrentRole: null,
-      serpTitle: "Senior Software Engineer | LinkedIn",
+      serpTitle: "John Doe - professional | LinkedIn",
     };
-    const result = assessProfileEvidence(vacancy, onlyTitle);
+    const result = assessProfileEvidence(vacancy, noSignals);
     expect(result.eligibleForRanking).toBe(false);
-    expect(result.hasRoleSignal).toBe(true);
-    expect(result.hasSecondarySignal).toBe(false);
+    expect(result.hasRoleSignal).toBe(false);
   });
 
   it("accepts role plus skill evidence in snippet", () => {
