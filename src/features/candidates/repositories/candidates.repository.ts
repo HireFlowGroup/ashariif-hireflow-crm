@@ -9,6 +9,7 @@ import type {
 } from "@/features/candidates/domain";
 import type { ListCrmCandidatesInput } from "@/features/candidates/domain/crm-list.types";
 import type { RecruitmentStatus } from "@/features/candidates/domain/recruitment-status";
+import type { VacancyPipelineStage } from "@/features/candidates/domain/vacancy-pipeline-stage";
 
 export interface CandidatesRepository {
   getById(organizationId: string, candidateId: CandidateId): Promise<Candidate | null>;
@@ -25,6 +26,18 @@ export interface CandidatesRepository {
     candidateIds: CandidateId[],
     recruitmentStatus: RecruitmentStatus,
   ): Promise<number>;
+  bulkUpdateVacancyPipelineStage(
+    organizationId: string,
+    vacancyId: string,
+    candidateIds: CandidateId[],
+    pipelineStage: VacancyPipelineStage,
+  ): Promise<number>;
+  updateVacancyPipelineStage(
+    organizationId: string,
+    vacancyId: string,
+    candidateId: CandidateId,
+    pipelineStage: VacancyPipelineStage,
+  ): Promise<boolean>;
   updateCrmFields(
     organizationId: string,
     candidateId: CandidateId,

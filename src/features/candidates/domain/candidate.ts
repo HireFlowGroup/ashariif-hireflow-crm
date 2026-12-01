@@ -67,6 +67,10 @@ export type CandidateSourcingInsight = {
   matchScore: number | null;
   matchTier: CandidateMatchTier | null;
   matchRationale: string[];
+  evidenceConfidence: number | null;
+  profileCompleteness: number | null;
+  sourceProvider: string | null;
+  sourceQuery: string | null;
   serpTitle: string | null;
   serpUrl: string | null;
 };

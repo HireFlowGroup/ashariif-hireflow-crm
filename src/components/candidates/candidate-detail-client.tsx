@@ -10,11 +10,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatCandidateDisplayName } from "@/features/candidates/domain/candidate-display";
+import { RecruitmentPipelineBadge } from "@/components/candidates/recruitment-pipeline-badge";
 import {
   MATCH_TIER_LABELS,
   RECRUITMENT_STATUSES,
   recruitmentStatusLabel,
 } from "@/features/candidates/domain/recruitment-status";
+import { vacancyPipelineStageLabel } from "@/features/candidates/domain/vacancy-pipeline-stage";
 
 type DetailPayload = {
   candidate: {
@@ -39,6 +41,10 @@ type DetailPayload = {
     matchScore: number | null;
     matchTier: string | null;
     matchRationale: string[];
+    evidenceConfidence: number | null;
+    profileCompleteness: number | null;
+    sourceProvider: string | null;
+    sourceQuery: string | null;
     serpTitle: string | null;
     serpUrl: string | null;
   }>;
@@ -161,7 +167,8 @@ export function CandidateDetailClient({ candidateId }: { candidateId: string }) 
                   </Link>
                   <span className="text-muted-foreground">
                     {" "}
-                    · {v.vacancyLocation ?? "locatie onbekend"} · fase {v.pipelineStage}
+                    · {v.vacancyLocation ?? "locatie onbekend"} ·{" "}
+                    <RecruitmentPipelineBadge status={v.pipelineStage} />
                   </span>
                 </div>
               ))
@@ -187,6 +194,16 @@ export function CandidateDetailClient({ candidateId }: { candidateId: string }) 
                       <Badge variant="outline">{MATCH_TIER_LABELS[insight.matchTier] ?? insight.matchTier}</Badge>
                     ) : null}
                     {insight.matchScore != null ? <Badge variant="secondary">Score {insight.matchScore}</Badge> : null}
+                    {insight.evidenceConfidence != null ? (
+                      <Badge variant="outline">
+                        Bewijs {Math.round(insight.evidenceConfidence * 100)}%
+                      </Badge>
+                    ) : null}
+                    {insight.profileCompleteness != null ? (
+                      <Badge variant="outline">
+                        Compleet {Math.round(insight.profileCompleteness * 100)}%
+                      </Badge>
+                    ) : null}
                     {insight.serpUrl ? (
                       <a href={insight.serpUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-primary hover:underline inline-flex gap-1">
                         Bron <ExternalLink className="size-3" />
@@ -194,6 +211,12 @@ export function CandidateDetailClient({ candidateId }: { candidateId: string }) 
                     ) : null}
                   </div>
                   {insight.serpTitle ? <p className="text-xs text-muted-foreground">SERP: {insight.serpTitle}</p> : null}
+                  {insight.sourceProvider ? (
+                    <p className="text-xs text-muted-foreground">
+                      Bron: {insight.sourceProvider}
+                      {insight.sourceQuery ? ` · query: ${insight.sourceQuery}` : ""}
+                    </p>
+                  ) : null}
                   <ul className="list-disc pl-4 text-xs text-muted-foreground space-y-1">
                     {insight.matchRationale.map((line) => (
                       <li key={line.slice(0, 40)}>{line}</li>

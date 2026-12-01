@@ -5,6 +5,9 @@ import {
   formatCandidateDisplayName,
   isPlaceholderCandidateName,
 } from "@/features/candidates/domain/candidate-display";
+import {
+  normalizeVacancyPipelineStage,
+} from "@/features/candidates/domain/vacancy-pipeline-stage";
 
 function matchesSearch(item: CandidateCrmListItem, search: string): boolean {
   const q = search.trim().toLowerCase();
@@ -43,7 +46,12 @@ export function applyCrmListFilters(
     out = out.filter((c) => (c.location ?? "").toLowerCase().includes(loc));
   }
 
-  if (input.recruitmentStatus) {
+  if (input.pipelineStage) {
+    out = out.filter(
+      (c) =>
+        normalizeVacancyPipelineStage(c.primaryVacancy?.pipelineStage) === input.pipelineStage,
+    );
+  } else if (input.recruitmentStatus) {
     out = out.filter((c) => c.recruitmentStatus === input.recruitmentStatus);
   }
 
@@ -56,9 +64,12 @@ export function applyCrmListFilters(
   }
 
   if (input.shortlistOnly) {
-    out = out.filter(
-      (c) => c.recruitmentStatus === "selected" || c.recruitmentStatus === "proposed",
-    );
+    out = out.filter((c) => {
+      if (c.primaryVacancy?.pipelineStage) {
+        return normalizeVacancyPipelineStage(c.primaryVacancy.pipelineStage) === "shortlisted";
+      }
+      return c.recruitmentStatus === "selected" || c.recruitmentStatus === "proposed";
+    });
   }
 
   const sort = input.sort ?? "updated_desc";

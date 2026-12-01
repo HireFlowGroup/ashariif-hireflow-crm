@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { RECRUITMENT_STATUSES } from "@/features/candidates/domain/recruitment-status";
+import { VACANCY_PIPELINE_STAGES } from "@/features/candidates/domain/vacancy-pipeline-stage";
 
 export const candidateIdParamsSchema = z.object({
   candidateId: z.string().uuid(),
@@ -24,12 +25,36 @@ export const listCandidatesQuerySchema = z.object({
   sort: z.enum(["score_desc", "score_asc", "updated_desc", "updated_asc"]).optional(),
   shortlistOnly: z.coerce.boolean().optional(),
   hideUnverifiedNames: z.coerce.boolean().optional(),
+  pipelineStage: z.enum(VACANCY_PIPELINE_STAGES).optional(),
 });
 
-export const bulkUpdateCandidatesBodySchema = z.object({
-  candidateIds: z.array(z.string().uuid()).min(1).max(100),
-  recruitmentStatus: z.enum(RECRUITMENT_STATUSES),
+export const vacancyCandidateParamsSchema = z.object({
+  vacancyId: z.string().uuid(),
+  candidateId: z.string().uuid(),
 });
+
+export const updateVacancyCandidateBodySchema = z.object({
+  pipelineStage: z.enum(VACANCY_PIPELINE_STAGES).optional(),
+  notes: z.string().max(8000).nullable().optional(),
+}).refine((value) => value.pipelineStage != null || value.notes !== undefined, {
+  message: "Geef een pipelinestatus en/of notities op.",
+});
+
+export const bulkUpdateCandidatesBodySchema = z
+  .object({
+    candidateIds: z.array(z.string().uuid()).min(1).max(100),
+    recruitmentStatus: z.enum(RECRUITMENT_STATUSES).optional(),
+    vacancyId: z.string().uuid().optional(),
+    pipelineStage: z.enum(VACANCY_PIPELINE_STAGES).optional(),
+  })
+  .refine(
+    (value) =>
+      (value.vacancyId && value.pipelineStage)
+      || (!value.vacancyId && value.recruitmentStatus),
+    {
+      message: "Geef recruitmentStatus op, of vacancyId + pipelineStage.",
+    },
+  );
 
 export const mergeCandidatesBodySchema = z.object({
   primaryId: z.string().uuid(),

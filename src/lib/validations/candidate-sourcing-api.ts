@@ -21,6 +21,11 @@ export const runIdParamsSchema = z.object({
   runId: z.string().uuid(),
 });
 
+export const candidateSourcingSaveBodySchema = z.object({
+  addToShortlist: z.boolean().optional(),
+});
+
 export const candidateSourcingBulkSaveBodySchema = z.object({
   proposalIds: z.array(z.string().uuid()).min(1).max(50),
+  addToShortlist: z.boolean().optional(),
 });

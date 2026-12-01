@@ -25,6 +25,8 @@ export async function POST(request: Request): Promise<NextResponse> {
     );
   }
 
-  const result = await saveCandidateDiscoveryProposalsBulk(context, parsed.data.proposalIds);
+  const result = await saveCandidateDiscoveryProposalsBulk(context, parsed.data.proposalIds, {
+    addToShortlist: parsed.data.addToShortlist,
+  });
   return NextResponse.json(result, { status: result.failed.length > 0 && result.saved.length === 0 ? 422 : 200 });
 }

@@ -10,7 +10,12 @@ import type {
   ListCandidatesInput,
   ListCandidatesResult,
 } from "@/features/candidates/domain";
+import { parseMatchMetricsFromRationale } from "@/features/candidates/domain/match-metrics";
 import type { RecruitmentStatus } from "@/features/candidates/domain/recruitment-status";
+import type { VacancyPipelineStage } from "@/features/candidates/domain/vacancy-pipeline-stage";
+import {
+  setVacancyPipelineStage,
+} from "@/features/candidates/services/vacancy-pipeline.service";
 import {
   buildCandidateInsertFromDiscovery,
   mapCandidateRowToDomain,
@@ -185,6 +190,38 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
     }
     if (error) throw new CandidatesRepositoryError("Bulk status update mislukt.");
     return data?.length ?? 0;
+  }
+
+  async updateVacancyPipelineStage(
+    organizationId: string,
+    vacancyId: string,
+    candidateId: CandidateId,
+    pipelineStage: VacancyPipelineStage,
+  ): Promise<boolean> {
+    return setVacancyPipelineStage(this.client, {
+      organizationId,
+      vacancyId,
+      candidateId,
+    }, pipelineStage);
+  }
+
+  async bulkUpdateVacancyPipelineStage(
+    organizationId: string,
+    vacancyId: string,
+    candidateIds: CandidateId[],
+    pipelineStage: VacancyPipelineStage,
+  ): Promise<number> {
+    let updated = 0;
+    for (const candidateId of candidateIds) {
+      const ok = await this.updateVacancyPipelineStage(
+        organizationId,
+        vacancyId,
+        candidateId,
+        pipelineStage,
+      );
+      if (ok) updated += 1;
+    }
+    return updated;
   }
 
   async listCrm(
@@ -403,7 +440,7 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
     const proposalsQuery = await this.client
       .from("candidate_discovery_proposals")
       .select(
-        "id, vacancy_id, match_score, match_tier, match_rationale, serp_title, linkedin_url, reviewed_at, created_at",
+        "id, vacancy_id, match_score, match_tier, match_rationale, serp_title, linkedin_url, source_provider, source_query, reviewed_at, created_at",
       )
       .eq("organization_id", organizationId)
       .eq("saved_candidate_id", candidateId)
@@ -438,20 +475,28 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
       if (!Array.isArray(value)) return [];
       return value.filter((line): line is string => typeof line === "string");
     };
-    const sourcingInsights = proposalRows.map((p) => ({
-      proposalId: p.id as string,
-      vacancyId: p.vacancy_id as string,
-      matchScore: (p.match_score as number | null) ?? null,
-      matchTier:
-        p.match_tier === "strong_match"
-        || p.match_tier === "potential_match"
-        || p.match_tier === "needs_review"
-          ? (p.match_tier as import("@/features/candidates/domain").CandidateMatchTier)
-          : null,
-      matchRationale: parseRationale(p.match_rationale),
-      serpTitle: (p.serp_title as string | null) ?? null,
-      serpUrl: (p.linkedin_url as string | null) ?? null,
-    }));
+    const sourcingInsights = proposalRows.map((p) => {
+      const rationale = parseRationale(p.match_rationale);
+      const metrics = parseMatchMetricsFromRationale(rationale);
+      return {
+        proposalId: p.id as string,
+        vacancyId: p.vacancy_id as string,
+        matchScore: (p.match_score as number | null) ?? null,
+        matchTier:
+          p.match_tier === "strong_match"
+          || p.match_tier === "potential_match"
+          || p.match_tier === "needs_review"
+            ? (p.match_tier as import("@/features/candidates/domain").CandidateMatchTier)
+            : null,
+        matchRationale: rationale,
+        evidenceConfidence: metrics.evidenceConfidence,
+        profileCompleteness: metrics.profileCompleteness,
+        sourceProvider: ((p as { source_provider?: string | null }).source_provider as string | null) ?? null,
+        sourceQuery: ((p as { source_query?: string | null }).source_query as string | null) ?? null,
+        serpTitle: (p.serp_title as string | null) ?? null,
+        serpUrl: (p.linkedin_url as string | null) ?? null,
+      };
+    });
 
     const activities: CandidateDetailView["activities"] = [
       { at: candidate.createdAt, label: "Kandidaat aangemaakt in CRM" },

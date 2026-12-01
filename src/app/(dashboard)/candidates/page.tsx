@@ -19,7 +19,8 @@ export default async function CandidatesPage({ searchParams }: PageProps) {
   }
 
   const query = await searchParams;
-  const initialTab = query.tab === "saved" || query.vacancyId ? "saved" : undefined;
+  const initialTab =
+    query.tab === "saved" ? "saved" : query.tab === "sourcing" || query.vacancyId ? "sourcing" : undefined;
 
   return (
     <WorkspacePage

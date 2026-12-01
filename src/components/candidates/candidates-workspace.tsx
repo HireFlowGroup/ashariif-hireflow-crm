@@ -34,7 +34,7 @@ export function CandidatesWorkspace(props: { initialVacancyId?: string; initialT
         </Button>
       </div>
       {tab === "sourcing" ? (
-        <CandidateSourcingClient />
+        <CandidateSourcingClient initialVacancyId={props.initialVacancyId} />
       ) : (
         <SavedCandidatesClient initialVacancyId={props.initialVacancyId} />
       )}

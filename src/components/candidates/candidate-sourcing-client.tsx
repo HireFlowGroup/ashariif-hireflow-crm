@@ -56,7 +56,7 @@ type RunMeta = {
 
 type SortKey = "match" | "name" | "location";
 
-export function CandidateSourcingClient() {
+export function CandidateSourcingClient(props: { initialVacancyId?: string } = {}) {
   const [vacancies, setVacancies] = useState<VacancyOption[]>([]);
   const [vacancyId, setVacancyId] = useState("");
   const [jobTitle, setJobTitle] = useState("");
@@ -69,6 +69,7 @@ export function CandidateSourcingClient() {
   const [loading, setLoading] = useState(false);
   const [bulkSaving, setBulkSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const [run, setRun] = useState<RunMeta | null>(null);
   const [budget, setBudget] = useState<BudgetSnapshot | null>(null);
   const [proposals, setProposals] = useState<Proposal[]>([]);
@@ -89,13 +90,16 @@ export function CandidateSourcingClient() {
       const payload = (await res.json()) as { vacancies?: VacancyOption[] };
       const rows = payload.vacancies ?? [];
       setVacancies(rows);
-      if (rows[0]) {
-        setVacancyId(rows[0].id);
-        setJobTitle(rows[0].title);
-        if (rows[0].location) setLocation(rows[0].location);
+      const preferred = props.initialVacancyId
+        ? rows.find((r) => r.id === props.initialVacancyId)
+        : rows[0];
+      if (preferred) {
+        setVacancyId(preferred.id);
+        setJobTitle(preferred.title);
+        if (preferred.location) setLocation(preferred.location);
       }
     })();
-  }, []);
+  }, [props.initialVacancyId]);
 
   const onVacancyChange = (id: string) => {
     setVacancyId(id);
@@ -208,8 +212,14 @@ export function CandidateSourcingClient() {
     setSelected(new Set(filteredProposals.map((p) => p.id)));
   };
 
-  const saveProposal = async (proposalId: string) => {
-    const res = await fetch(`/api/candidates/sourcing/proposals/${proposalId}/save`, { method: "POST" });
+  const saveProposal = async (proposalId: string, addToShortlist = false) => {
+    setError(null);
+    setSuccess(null);
+    const res = await fetch(`/api/candidates/sourcing/proposals/${proposalId}/save`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ addToShortlist }),
+    });
     const payload = await res.json();
     if (!res.ok) {
       setError(payload.error ?? "Opslaan mislukt");
@@ -218,17 +228,25 @@ export function CandidateSourcingClient() {
     setProposals((prev) =>
       prev.map((p) => (p.id === proposalId ? { ...p, approvalStatus: "saved" } : p)),
     );
+    setSuccess(
+      addToShortlist
+        ? "Kandidaat opgeslagen in CRM en toegevoegd aan de shortlist voor deze vacature."
+        : payload.alreadySaved
+          ? "Kandidaat stond al in CRM — vacaturekoppeling bevestigd."
+          : "Kandidaat opgeslagen in CRM (status: Gevonden).",
+    );
   };
 
-  const bulkSave = async () => {
+  const bulkSave = async (addToShortlist = false) => {
     if (selected.size === 0) return;
     setBulkSaving(true);
     setError(null);
+    setSuccess(null);
     try {
       const res = await fetch("/api/candidates/sourcing/proposals/bulk-save", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ proposalIds: [...selected] }),
+        body: JSON.stringify({ proposalIds: [...selected], addToShortlist }),
       });
       const payload = await res.json();
       if (!res.ok && !payload.saved?.length) {
@@ -241,7 +259,13 @@ export function CandidateSourcingClient() {
       );
       setSelected(new Set());
       if (payload.failed?.length) {
-        setError(`${payload.failed.length} voorstel(len) niet opgeslagen — check CRM-koppeling.`);
+        setError(`${payload.failed.length} voorstel(len) niet opgeslagen — controleer CRM-koppeling.`);
+      } else {
+        setSuccess(
+          addToShortlist
+            ? `${payload.saved?.length ?? 0} kandidaat/kandidaten opgeslagen en op shortlist gezet.`
+            : `${payload.saved?.length ?? 0} kandidaat/kandidaten opgeslagen in CRM.`,
+        );
       }
     } catch {
       setError("Netwerkfout bij bulk opslaan.");
@@ -326,6 +350,7 @@ export function CandidateSourcingClient() {
             </p>
           </div>
           {error ? <p className="text-sm text-destructive md:col-span-2">{error}</p> : null}
+          {success ? <p className="text-sm text-emerald-700 dark:text-emerald-300 md:col-span-2">{success}</p> : null}
         </CardContent>
       </Card>
 
@@ -355,9 +380,22 @@ export function CandidateSourcingClient() {
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
             <ResultsListHeader count={filteredProposals.length} total={proposals.length} run={run} />
             <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" size="sm" disabled={selected.size === 0 || bulkSaving} onClick={() => void bulkSave()}>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={selected.size === 0 || bulkSaving}
+                onClick={() => void bulkSave(false)}
+              >
                 {bulkSaving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-                Opslaan ({selected.size})
+                Opslaan in CRM ({selected.size})
+              </Button>
+              <Button
+                variant="default"
+                size="sm"
+                disabled={selected.size === 0 || bulkSaving}
+                onClick={() => void bulkSave(true)}
+              >
+                Shortlist ({selected.size})
               </Button>
             </div>
           </CardHeader>
@@ -450,7 +488,8 @@ export function CandidateSourcingClient() {
                       draftText={draftByProposal[p.id]}
                       onToggle={() => toggleSelect(p.id)}
                       onExpand={() => setExpandedId(expandedId === p.id ? null : p.id)}
-                      onSave={() => void saveProposal(p.id)}
+                      onSave={() => void saveProposal(p.id, false)}
+                      onShortlist={() => void saveProposal(p.id, true)}
                       onDraft={() => void loadDraft(p.id)}
                     />
                   ))}
@@ -500,6 +539,7 @@ function ProposalTableRow(props: {
   onToggle: () => void;
   onExpand: () => void;
   onSave: () => void;
+  onShortlist: () => void;
   onDraft: () => void;
 }) {
   const p = props.proposal;
@@ -539,7 +579,10 @@ function ProposalTableRow(props: {
               Details
             </Button>
             <Button variant="secondary" size="sm" className="h-7 px-2 text-xs" onClick={props.onSave}>
-              Opslaan
+              CRM
+            </Button>
+            <Button variant="default" size="sm" className="h-7 px-2 text-xs" onClick={props.onShortlist}>
+              Shortlist
             </Button>
             <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={props.onDraft}>
               <Sparkles className="size-3" />

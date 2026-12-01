@@ -10,6 +10,7 @@ import type {
 } from "@/features/candidates/domain";
 import type { ListCrmCandidatesInput } from "@/features/candidates/domain/crm-list.types";
 import type { RecruitmentStatus } from "@/features/candidates/domain/recruitment-status";
+import type { VacancyPipelineStage } from "@/features/candidates/domain/vacancy-pipeline-stage";
 import {
   applyCrmListFilters,
   findDuplicateCandidateGroups,
@@ -79,6 +80,34 @@ export class CandidatesService {
       context.organizationId,
       candidateIds,
       recruitmentStatus,
+    );
+  }
+
+  async bulkUpdateVacancyPipelineStage(
+    context: CandidateContext,
+    vacancyId: string,
+    candidateIds: CandidateId[],
+    pipelineStage: VacancyPipelineStage,
+  ): Promise<number> {
+    return this.repository.bulkUpdateVacancyPipelineStage(
+      context.organizationId,
+      vacancyId,
+      candidateIds,
+      pipelineStage,
+    );
+  }
+
+  async updateVacancyPipelineStage(
+    context: CandidateContext,
+    vacancyId: string,
+    candidateId: CandidateId,
+    pipelineStage: VacancyPipelineStage,
+  ): Promise<boolean> {
+    return this.repository.updateVacancyPipelineStage(
+      context.organizationId,
+      vacancyId,
+      candidateId,
+      pipelineStage,
     );
   }
 

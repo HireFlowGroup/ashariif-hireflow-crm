@@ -9,9 +9,14 @@ export type BulkSaveProposalResult = {
   failed: Array<{ proposalId: string; error: string }>;
 };
 
+export type BulkSaveProposalOptions = {
+  addToShortlist?: boolean;
+};
+
 export async function saveCandidateDiscoveryProposalsBulk(
   context: CandidateContext,
   proposalIds: string[],
+  options: BulkSaveProposalOptions = {},
 ): Promise<BulkSaveProposalResult> {
   const uniqueIds = [...new Set(proposalIds)].slice(0, 50);
   const saved: BulkSaveProposalResult["saved"] = [];
@@ -19,7 +24,7 @@ export async function saveCandidateDiscoveryProposalsBulk(
 
   for (const proposalId of uniqueIds) {
     try {
-      const result = await saveCandidateDiscoveryProposal(context, proposalId);
+      const result = await saveCandidateDiscoveryProposal(context, proposalId, options);
       saved.push({
         proposalId,
         candidateId: toCandidateId(result.candidateId),

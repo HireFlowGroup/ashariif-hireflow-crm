@@ -25,6 +25,7 @@ export async function GET(request: Request): Promise<NextResponse> {
     sort: url.searchParams.get("sort") ?? undefined,
     shortlistOnly: url.searchParams.get("shortlistOnly") ?? undefined,
     hideUnverifiedNames: url.searchParams.get("hideUnverifiedNames") ?? undefined,
+    pipelineStage: url.searchParams.get("pipelineStage") ?? undefined,
   });
 
   if (!parsed.success) {

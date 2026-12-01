@@ -21,16 +21,33 @@ export async function PATCH(request: Request): Promise<NextResponse> {
 
   const parsed = bulkUpdateCandidatesBodySchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Ongeldige invoer" }, { status: 400 });
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "Ongeldige invoer" },
+      { status: 400 },
+    );
   }
 
   const client = await createClient();
   const service = createCandidatesServiceFromClient(client);
-  const updated = await service.bulkUpdateRecruitmentStatus(
-    context,
-    parsed.data.candidateIds.map(toCandidateId),
-    parsed.data.recruitmentStatus,
-  );
+  const candidateIds = parsed.data.candidateIds.map(toCandidateId);
+
+  let updated: number;
+  if (parsed.data.vacancyId && parsed.data.pipelineStage) {
+    updated = await service.bulkUpdateVacancyPipelineStage(
+      context,
+      parsed.data.vacancyId,
+      candidateIds,
+      parsed.data.pipelineStage,
+    );
+  } else if (parsed.data.recruitmentStatus) {
+    updated = await service.bulkUpdateRecruitmentStatus(
+      context,
+      candidateIds,
+      parsed.data.recruitmentStatus,
+    );
+  } else {
+    return NextResponse.json({ error: "Ongeldige bulk-update." }, { status: 400 });
+  }
 
   return NextResponse.json({ updated });
 }

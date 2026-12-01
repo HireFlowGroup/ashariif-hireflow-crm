@@ -13,10 +13,13 @@ import { Label } from "@/components/ui/label";
 import { formatCandidateDisplayName, isPlaceholderCandidateName } from "@/features/candidates/domain/candidate-display";
 import {
   MATCH_TIER_LABELS,
-  PIPELINE_RECRUITMENT_STATUSES,
   RECRUITMENT_STATUSES,
   recruitmentStatusLabel,
 } from "@/features/candidates/domain/recruitment-status";
+import {
+  VACANCY_PIPELINE_STAGES_ORDERED,
+  vacancyPipelineStageLabel,
+} from "@/features/candidates/domain/vacancy-pipeline-stage";
 
 type CrmRow = {
   id: string;
@@ -35,6 +38,7 @@ type CrmRow = {
     vacancyId: string;
     vacancyTitle: string;
     vacancyLocation: string | null;
+    pipelineStage?: string;
   } | null;
 };
 
@@ -54,7 +58,10 @@ type Filters = {
   minMatchScore: string;
   sort: string;
   shortlistOnly: boolean;
+  pipelineStage: string;
 };
+
+type VacancyOption = { id: string; title: string; location: string | null };
 
 const defaultFilters: Filters = {
   search: "",
@@ -65,6 +72,7 @@ const defaultFilters: Filters = {
   minMatchScore: "",
   sort: "score_desc",
   shortlistOnly: false,
+  pipelineStage: "",
 };
 
 export function SavedCandidatesClient(props: { initialVacancyId?: string }) {
@@ -81,6 +89,17 @@ export function SavedCandidatesClient(props: { initialVacancyId?: string }) {
   const [duplicates, setDuplicates] = useState<DuplicateGroup[]>([]);
   const [mergePrimary, setMergePrimary] = useState<string>("");
   const [actionBusy, setActionBusy] = useState(false);
+  const [vacancies, setVacancies] = useState<VacancyOption[]>([]);
+  const [bulkPipelineStage, setBulkPipelineStage] = useState<string>("shortlisted");
+
+  useEffect(() => {
+    void (async () => {
+      const res = await fetch("/api/vacancies?status=open&limit=100");
+      if (!res.ok) return;
+      const payload = (await res.json()) as { vacancies?: VacancyOption[] };
+      setVacancies(payload.vacancies ?? []);
+    })();
+  }, []);
 
   const queryString = useMemo(() => {
     const params = new URLSearchParams();
@@ -95,6 +114,7 @@ export function SavedCandidatesClient(props: { initialVacancyId?: string }) {
     if (filters.minMatchScore) params.set("minMatchScore", filters.minMatchScore);
     if (filters.sort) params.set("sort", filters.sort);
     if (filters.shortlistOnly) params.set("shortlistOnly", "1");
+    if (filters.pipelineStage) params.set("pipelineStage", filters.pipelineStage);
     return params.toString();
   }, [filters]);
 
@@ -144,10 +164,18 @@ export function SavedCandidatesClient(props: { initialVacancyId?: string }) {
     if (selected.size === 0) return;
     setActionBusy(true);
     try {
+      const bulkBody = filters.vacancyId
+        ? {
+            candidateIds: [...selected],
+            vacancyId: filters.vacancyId,
+            pipelineStage: bulkPipelineStage,
+          }
+        : { candidateIds: [...selected], recruitmentStatus: bulkStatus };
+
       const res = await fetch("/api/candidates/bulk", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ candidateIds: [...selected], recruitmentStatus: bulkStatus }),
+        body: JSON.stringify(bulkBody),
       });
       if (!res.ok) {
         const body = await res.json();
@@ -222,12 +250,20 @@ export function SavedCandidatesClient(props: { initialVacancyId?: string }) {
           />
         </div>
         <div className="space-y-1">
-          <Label>Vacature-ID (filter)</Label>
-          <Input
+          <Label>Vacature</Label>
+          <select
+            className="h-9 w-full rounded-md border bg-background px-2 text-sm"
             value={filters.vacancyId}
             onChange={(e) => setFilters((f) => ({ ...f, vacancyId: e.target.value }))}
-            placeholder="UUID"
-          />
+          >
+            <option value="">Alle vacatures</option>
+            {vacancies.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.title}
+                {v.location ? ` — ${v.location}` : ""}
+              </option>
+            ))}
+          </select>
         </div>
         <div className="space-y-1">
           <Label>Sortering</Label>
@@ -243,18 +279,30 @@ export function SavedCandidatesClient(props: { initialVacancyId?: string }) {
           </select>
         </div>
         <div className="space-y-1">
-          <Label>Status</Label>
+          <Label>{filters.vacancyId ? "Pipelinefase" : "CRM-status"}</Label>
           <select
             className="h-9 w-full rounded-md border bg-background px-2 text-sm"
-            value={filters.recruitmentStatus}
-            onChange={(e) => setFilters((f) => ({ ...f, recruitmentStatus: e.target.value }))}
+            value={filters.vacancyId ? filters.pipelineStage : filters.recruitmentStatus}
+            onChange={(e) =>
+              setFilters((f) =>
+                f.vacancyId
+                  ? { ...f, pipelineStage: e.target.value, recruitmentStatus: "" }
+                  : { ...f, recruitmentStatus: e.target.value, pipelineStage: "" },
+              )
+            }
           >
             <option value="">Alle</option>
-            {RECRUITMENT_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {recruitmentStatusLabel(s)}
-              </option>
-            ))}
+            {filters.vacancyId
+              ? VACANCY_PIPELINE_STAGES_ORDERED.map((s) => (
+                  <option key={s} value={s}>
+                    {vacancyPipelineStageLabel(s)}
+                  </option>
+                ))
+              : RECRUITMENT_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {recruitmentStatusLabel(s)}
+                  </option>
+                ))}
           </select>
         </div>
         <div className="space-y-1">
@@ -310,16 +358,24 @@ export function SavedCandidatesClient(props: { initialVacancyId?: string }) {
           <span className="text-sm">{selected.size} geselecteerd</span>
           <select
             className="h-8 rounded-md border bg-background px-2 text-sm"
-            value={bulkStatus}
-            onChange={(e) => setBulkStatus(e.target.value)}
+            value={filters.vacancyId ? bulkPipelineStage : bulkStatus}
+            onChange={(e) =>
+              filters.vacancyId
+                ? setBulkPipelineStage(e.target.value)
+                : setBulkStatus(e.target.value)
+            }
           >
-            {PIPELINE_RECRUITMENT_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {recruitmentStatusLabel(s)}
-              </option>
-            ))}
-            <option value="rejected">Afgewezen</option>
-            <option value="archived">Gearchiveerd</option>
+            {filters.vacancyId
+              ? VACANCY_PIPELINE_STAGES_ORDERED.map((s) => (
+                  <option key={s} value={s}>
+                    {vacancyPipelineStageLabel(s)}
+                  </option>
+                ))
+              : RECRUITMENT_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {recruitmentStatusLabel(s)}
+                  </option>
+                ))}
           </select>
           <Button type="button" size="sm" disabled={actionBusy} onClick={() => void runBulkStatus()}>
             Status toepassen
@@ -383,8 +439,14 @@ export function SavedCandidatesClient(props: { initialVacancyId?: string }) {
                     )}
                   </td>
                   <td className="p-2">
-                  <RecruitmentPipelineBadge status={row.recruitmentStatus} />
-                </td>
+                    <RecruitmentPipelineBadge
+                      status={
+                        filters.vacancyId && row.primaryVacancy?.pipelineStage
+                          ? row.primaryVacancy.pipelineStage
+                          : row.recruitmentStatus
+                      }
+                    />
+                  </td>
                   <td className="p-2 max-w-[160px] truncate text-xs text-muted-foreground">{row.notes ?? "—"}</td>
                   <td className="p-2">
                     {row.linkedinUrl ? (
