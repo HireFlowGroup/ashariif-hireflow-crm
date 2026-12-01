@@ -1,5 +1,8 @@
 import { Badge } from "@/components/ui/badge";
-import { recruitmentStatusLabel } from "@/features/candidates/domain/recruitment-status";
+import {
+  isRecruitmentStatus,
+  recruitmentStatusLabel,
+} from "@/features/candidates/domain/recruitment-status";
 import {
   isVacancyPipelineStage,
   normalizeVacancyPipelineStage,
@@ -27,21 +30,34 @@ const STATUS_STYLES: Record<string, string> = {
   placed: "bg-success/15 text-emerald-800 dark:text-emerald-300",
 };
 
-function resolveLabel(status: string): string {
-  const normalized = normalizeVacancyPipelineStage(status);
-  if (isVacancyPipelineStage(status) || isVacancyPipelineStage(normalized)) {
-    return vacancyPipelineStageLabel(status);
-  }
-  return recruitmentStatusLabel(status);
-}
+type RecruitmentPipelineBadgeProps = {
+  /** Vacaturefase uit pipeline_entries.stage */
+  variant?: "vacancy" | "crm";
+  status: string | null | undefined;
+};
 
-export function RecruitmentPipelineBadge({ status }: { status: string }) {
+export function RecruitmentPipelineBadge({ status, variant = "vacancy" }: RecruitmentPipelineBadgeProps) {
+  if (variant === "crm") {
+    if (!status || !isRecruitmentStatus(status)) {
+      return <span className="text-sm text-muted-foreground">—</span>;
+    }
+    return (
+      <Badge variant="secondary" className={cn("font-normal", STATUS_STYLES[status] ?? "")}>
+        {recruitmentStatusLabel(status)}
+      </Badge>
+    );
+  }
+
+  if (!status?.trim()) {
+    return <span className="text-sm text-muted-foreground">—</span>;
+  }
+
   const normalized = normalizeVacancyPipelineStage(status);
   const styleKey = isVacancyPipelineStage(normalized) ? normalized : status;
 
   return (
     <Badge variant="secondary" className={cn("font-normal", STATUS_STYLES[styleKey] ?? "")}>
-      {resolveLabel(status)}
+      {vacancyPipelineStageLabel(status)}
     </Badge>
   );
 }

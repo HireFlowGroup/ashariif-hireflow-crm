@@ -129,4 +129,22 @@ export class CandidatesService {
     }
     return detail;
   }
+
+  async linkCandidatesToVacancy(
+    context: CandidateContext,
+    vacancyId: string,
+    candidateIds: CandidateId[],
+    initialStage: VacancyPipelineStage,
+  ): Promise<{ linked: number; alreadyLinked: CandidateId[] }> {
+    if (initialStage !== "discovered" && initialStage !== "shortlisted") {
+      throw new CandidatesServiceError("Alleen Gevonden of Shortlist is toegestaan bij koppelen.");
+    }
+
+    return this.repository.linkCandidatesToVacancy(
+      context.organizationId,
+      vacancyId,
+      candidateIds,
+      initialStage,
+    );
+  }
 }

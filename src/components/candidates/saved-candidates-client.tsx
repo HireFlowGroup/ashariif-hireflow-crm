@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ExternalLink, Loader2, Merge, Search } from "lucide-react";
 
+import { LinkCandidateToVacancyDialog } from "@/components/candidates/link-candidate-to-vacancy-dialog";
 import { MatchTierBadge } from "@/components/candidates/match-tier-badge";
 import { RecruitmentPipelineBadge } from "@/components/candidates/recruitment-pipeline-badge";
 import { Badge } from "@/components/ui/badge";
@@ -40,6 +41,7 @@ type CrmRow = {
     vacancyLocation: string | null;
     pipelineStage?: string;
   } | null;
+  vacancyLinkCount?: number;
 };
 
 type DuplicateGroup = {
@@ -91,6 +93,7 @@ export function SavedCandidatesClient(props: { initialVacancyId?: string }) {
   const [actionBusy, setActionBusy] = useState(false);
   const [vacancies, setVacancies] = useState<VacancyOption[]>([]);
   const [bulkPipelineStage, setBulkPipelineStage] = useState<string>("shortlisted");
+  const [linkDialogOpen, setLinkDialogOpen] = useState(false);
 
   useEffect(() => {
     void (async () => {
@@ -356,6 +359,9 @@ export function SavedCandidatesClient(props: { initialVacancyId?: string }) {
       {selected.size > 0 ? (
         <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/30 p-3">
           <span className="text-sm">{selected.size} geselecteerd</span>
+          <Button type="button" size="sm" variant="outline" onClick={() => setLinkDialogOpen(true)}>
+            Koppelen aan vacature
+          </Button>
           <select
             className="h-8 rounded-md border bg-background px-2 text-sm"
             value={filters.vacancyId ? bulkPipelineStage : bulkStatus}
@@ -398,7 +404,8 @@ export function SavedCandidatesClient(props: { initialVacancyId?: string }) {
               <th className="p-2">Locatie</th>
               <th className="p-2">Match</th>
               <th className="p-2">Vacature</th>
-              <th className="p-2">Pipeline</th>
+              <th className="p-2">Vacaturefase</th>
+              <th className="p-2">CRM-status</th>
               <th className="p-2">Notities</th>
               <th className="p-2" />
             </tr>
@@ -431,21 +438,26 @@ export function SavedCandidatesClient(props: { initialVacancyId?: string }) {
                   </td>
                   <td className="p-2">
                     {row.primaryVacancy ? (
-                      <Link href={`/vacancies/${row.primaryVacancy.vacancyId}`} className="hover:underline">
-                        {row.primaryVacancy.vacancyTitle}
-                      </Link>
+                      <div>
+                        <Link href={`/vacancies/${row.primaryVacancy.vacancyId}`} className="hover:underline">
+                          {row.primaryVacancy.vacancyTitle}
+                        </Link>
+                        {!filters.vacancyId && (row.vacancyLinkCount ?? 0) > 1 ? (
+                          <span className="block text-xs text-muted-foreground">
+                            +{(row.vacancyLinkCount ?? 0) - 1} andere vacature
+                            {(row.vacancyLinkCount ?? 0) - 1 > 1 ? "s" : ""}
+                          </span>
+                        ) : null}
+                      </div>
                     ) : (
                       "—"
                     )}
                   </td>
                   <td className="p-2">
-                    <RecruitmentPipelineBadge
-                      status={
-                        filters.vacancyId && row.primaryVacancy?.pipelineStage
-                          ? row.primaryVacancy.pipelineStage
-                          : row.recruitmentStatus
-                      }
-                    />
+                    <RecruitmentPipelineBadge variant="vacancy" status={row.primaryVacancy?.pipelineStage} />
+                  </td>
+                  <td className="p-2">
+                    <RecruitmentPipelineBadge variant="crm" status={row.recruitmentStatus} />
                   </td>
                   <td className="p-2 max-w-[160px] truncate text-xs text-muted-foreground">{row.notes ?? "—"}</td>
                   <td className="p-2">
@@ -470,6 +482,16 @@ export function SavedCandidatesClient(props: { initialVacancyId?: string }) {
           <p className="p-6 text-center text-sm text-muted-foreground">Geen kandidaten voor deze filters.</p>
         ) : null}
       </div>
+
+      <LinkCandidateToVacancyDialog
+        candidateIds={[...selected]}
+        open={linkDialogOpen}
+        onOpenChange={setLinkDialogOpen}
+        onSuccess={() => {
+          setSelected(new Set());
+          void load();
+        }}
+      />
     </div>
   );
 }

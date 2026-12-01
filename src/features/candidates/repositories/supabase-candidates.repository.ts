@@ -14,6 +14,7 @@ import { parseMatchMetricsFromRationale } from "@/features/candidates/domain/mat
 import type { RecruitmentStatus } from "@/features/candidates/domain/recruitment-status";
 import type { VacancyPipelineStage } from "@/features/candidates/domain/vacancy-pipeline-stage";
 import {
+  linkExistingCandidateToVacancy,
   setVacancyPipelineStage,
 } from "@/features/candidates/services/vacancy-pipeline.service";
 import {
@@ -252,6 +253,19 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
         .eq("id", input.vacancyId)
         .maybeSingle();
 
+      const vacancyLinkCountByCandidate = new Map<string, number>();
+      if (candidateIds.length > 0) {
+        const { data: allLinks } = await this.client
+          .from("pipeline_entries")
+          .select("candidate_id")
+          .eq("organization_id", organizationId)
+          .in("candidate_id", candidateIds);
+        for (const link of allLinks ?? []) {
+          const cid = link.candidate_id as string;
+          vacancyLinkCountByCandidate.set(cid, (vacancyLinkCountByCandidate.get(cid) ?? 0) + 1);
+        }
+      }
+
       const candidateMap = new Map<string, ReturnType<typeof mapCandidateRowToDomain>>();
       if (candidateIds.length > 0) {
         const { data: candidateRows } = await this.client
@@ -264,13 +278,11 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
         }
       }
 
-      const primaryVacancy = vacancyRow
+      const primaryVacancyBase = vacancyRow
         ? {
             vacancyId: vacancyRow.id as string,
             vacancyTitle: vacancyRow.title as string,
             vacancyLocation: (vacancyRow.location as string | null) ?? null,
-            pipelineStage: "screening",
-            linkedAt: "",
           }
         : null;
 
@@ -280,9 +292,10 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
           if (!domain) return null;
           return {
             ...domain,
-            primaryVacancy: primaryVacancy
+            vacancyLinkCount: vacancyLinkCountByCandidate.get(domain.id) ?? 1,
+            primaryVacancy: primaryVacancyBase
               ? {
-                  ...primaryVacancy,
+                  ...primaryVacancyBase,
                   pipelineStage: row.stage as string,
                   linkedAt: row.created_at as string,
                 }
@@ -312,6 +325,7 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
 
     const ids = (candidates ?? []).map((c) => c.id);
     const pipelineByCandidate = new Map<string, CandidateVacancyLink>();
+    const vacancyLinkCountByCandidate = new Map<string, number>();
 
     if (ids.length > 0) {
       const { data: pipelines } = await this.client
@@ -340,6 +354,7 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
 
       for (const row of pipelines ?? []) {
         const cid = row.candidate_id as string;
+        vacancyLinkCountByCandidate.set(cid, (vacancyLinkCountByCandidate.get(cid) ?? 0) + 1);
         if (pipelineByCandidate.has(cid)) continue;
         const vacancy = vacancyMap.get(row.vacancy_id as string);
         if (!vacancy) continue;
@@ -355,7 +370,11 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
 
     const items = (candidates ?? []).map((row) => {
       const domain = mapCandidateRowToDomain(row as never);
-      return { ...domain, primaryVacancy: pipelineByCandidate.get(domain.id) ?? null };
+      return {
+        ...domain,
+        primaryVacancy: pipelineByCandidate.get(domain.id) ?? null,
+        vacancyLinkCount: vacancyLinkCountByCandidate.get(domain.id) ?? 0,
+      };
     });
 
     return { items, total: count ?? items.length };
@@ -510,5 +529,57 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
     activities.sort((a, b) => (a.at < b.at ? 1 : -1));
 
     return { candidate, vacancies, discoveryProposalIds, sourcingInsights, activities };
+  }
+
+  async linkCandidatesToVacancy(
+    organizationId: string,
+    vacancyId: string,
+    candidateIds: CandidateId[],
+    initialStage: VacancyPipelineStage,
+  ): Promise<{ linked: number; alreadyLinked: CandidateId[] }> {
+    const { data: vacancy, error: vacancyError } = await this.client
+      .from("vacancies")
+      .select("id, status")
+      .eq("organization_id", organizationId)
+      .eq("id", vacancyId)
+      .maybeSingle();
+
+    if (vacancyError || !vacancy) {
+      throw new CandidatesRepositoryError("Vacature niet gevonden.");
+    }
+
+    if (vacancy.status !== "open") {
+      throw new CandidatesRepositoryError("Alleen open vacatures kunnen gekoppeld worden.");
+    }
+
+    let linked = 0;
+    const alreadyLinked: CandidateId[] = [];
+
+    for (const candidateId of candidateIds) {
+      const { data: candidate, error: candidateError } = await this.client
+        .from("candidates")
+        .select("id")
+        .eq("organization_id", organizationId)
+        .eq("id", candidateId)
+        .maybeSingle();
+
+      if (candidateError || !candidate) {
+        throw new CandidatesRepositoryError(`Kandidaat ${candidateId} niet gevonden.`);
+      }
+
+      const result = await linkExistingCandidateToVacancy(
+        this.client,
+        { organizationId, vacancyId, candidateId },
+        initialStage,
+      );
+
+      if (result.status === "linked") {
+        linked += 1;
+      } else {
+        alreadyLinked.push(candidateId);
+      }
+    }
+
+    return { linked, alreadyLinked };
   }
 }

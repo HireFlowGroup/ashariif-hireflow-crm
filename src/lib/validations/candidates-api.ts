@@ -60,3 +60,15 @@ export const mergeCandidatesBodySchema = z.object({
   primaryId: z.string().uuid(),
   mergeIds: z.array(z.string().uuid()).min(1).max(20),
 });
+
+/** Initiële vacaturefase bij koppelen bestaande kandidaat (geen sourcing). */
+export const LINK_VACANCY_INITIAL_STAGES = ["discovered", "shortlisted"] as const;
+
+export const linkCandidatesToVacancyBodySchema = z.object({
+  candidateIds: z.array(z.string().uuid()).min(1).max(50),
+  pipelineStage: z.enum(LINK_VACANCY_INITIAL_STAGES),
+});
+
+export const vacancyIdParamsSchema = z.object({
+  vacancyId: z.string().uuid("Ongeldige vacature."),
+});

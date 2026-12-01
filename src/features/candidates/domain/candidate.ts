@@ -54,6 +54,8 @@ export type CandidateVacancyLink = {
 
 export type CandidateCrmListItem = Candidate & {
   primaryVacancy: CandidateVacancyLink | null;
+  /** Aantal vacaturekoppelingen (pipeline_entries) voor deze kandidaat. */
+  vacancyLinkCount: number;
 };
 
 export type CandidateActivityEntry = {

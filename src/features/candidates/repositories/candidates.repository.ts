@@ -44,4 +44,10 @@ export interface CandidatesRepository {
     patch: { recruitmentStatus?: RecruitmentStatus; notes?: string | null },
   ): Promise<Candidate>;
   getDetail(organizationId: string, candidateId: CandidateId): Promise<CandidateDetailView | null>;
+  linkCandidatesToVacancy(
+    organizationId: string,
+    vacancyId: string,
+    candidateIds: CandidateId[],
+    initialStage: VacancyPipelineStage,
+  ): Promise<{ linked: number; alreadyLinked: CandidateId[] }>;
 }

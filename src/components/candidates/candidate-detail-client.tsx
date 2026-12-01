@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatCandidateDisplayName } from "@/features/candidates/domain/candidate-display";
+import { LinkCandidateToVacancyDialog } from "@/components/candidates/link-candidate-to-vacancy-dialog";
 import { RecruitmentPipelineBadge } from "@/components/candidates/recruitment-pipeline-badge";
 import {
   MATCH_TIER_LABELS,
@@ -59,6 +60,7 @@ export function CandidateDetailClient({ candidateId }: { candidateId: string }) 
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [linkDialogOpen, setLinkDialogOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -153,8 +155,11 @@ export function CandidateDetailClient({ candidateId }: { candidateId: string }) 
         </Card>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between gap-2">
             <CardTitle className="text-base">Vacaturekoppelingen</CardTitle>
+            <Button type="button" size="sm" variant="outline" onClick={() => setLinkDialogOpen(true)}>
+              Koppelen aan vacature
+            </Button>
           </CardHeader>
           <CardContent className="space-y-2">
             {detail.vacancies.length === 0 ? (
@@ -249,9 +254,15 @@ export function CandidateDetailClient({ candidateId }: { candidateId: string }) 
       <div className="space-y-4">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Recruitmentstatus</CardTitle>
+            <CardTitle className="text-base">Algemene CRM-status</CardTitle>
+            <p className="text-xs text-muted-foreground font-normal">
+              Los van vacaturespecifieke fasen in pipeline_entries.
+            </p>
           </CardHeader>
           <CardContent className="space-y-3">
+            <div className="pb-1">
+              <RecruitmentPipelineBadge variant="crm" status={status} />
+            </div>
             <select
               className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               value={status}
@@ -281,6 +292,13 @@ export function CandidateDetailClient({ candidateId }: { candidateId: string }) 
           </CardContent>
         </Card>
       </div>
+
+      <LinkCandidateToVacancyDialog
+        candidateIds={[candidateId]}
+        open={linkDialogOpen}
+        onOpenChange={setLinkDialogOpen}
+        onSuccess={() => void load()}
+      />
     </div>
   );
 }

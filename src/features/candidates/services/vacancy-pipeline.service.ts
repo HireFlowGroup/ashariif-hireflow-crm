@@ -6,6 +6,35 @@ import {
 } from "@/features/candidates/domain/vacancy-pipeline-stage";
 import type { Database } from "@/types/database";
 
+export type LinkVacancyPipelineResult =
+  | { status: "linked"; stage: VacancyPipelineStage }
+  | { status: "already_linked" };
+
+export async function linkExistingCandidateToVacancy(
+  client: SupabaseClient<Database>,
+  input: { organizationId: string; vacancyId: string; candidateId: string },
+  initialStage: VacancyPipelineStage,
+): Promise<LinkVacancyPipelineResult> {
+  const { data: existing } = await client
+    .from("pipeline_entries")
+    .select("id")
+    .eq("organization_id", input.organizationId)
+    .eq("vacancy_id", input.vacancyId)
+    .eq("candidate_id", input.candidateId)
+    .maybeSingle();
+
+  if (existing) {
+    return { status: "already_linked" };
+  }
+
+  const inserted = await insertPipelineStage(client, input, initialStage);
+  if (!inserted) {
+    throw new Error("Vacaturekoppeling kon niet worden aangemaakt.");
+  }
+
+  return { status: "linked", stage: initialStage };
+}
+
 export async function ensureVacancyPipelineLink(
   client: SupabaseClient<Database>,
   input: { organizationId: string; vacancyId: string; candidateId: string },
