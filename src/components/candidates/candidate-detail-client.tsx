@@ -279,11 +279,26 @@ export function CandidateDetailClient({ candidateId }: { candidateId: string }) 
         </Card>
 
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
             <CardTitle className="text-base">Outreach-concept</CardTitle>
-            <Button variant="ghost" size="sm" onClick={() => void loadDraft()}>
-              <Sparkles className="size-4" /> Genereer
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                render={
+                  <Link
+                    href={`/outreach/studio?candidateId=${candidateId}${
+                      detail.vacancies[0] ? `&vacancyId=${detail.vacancies[0].vacancyId}` : ""
+                    }`}
+                  />
+                }
+              >
+                <Sparkles className="size-4" /> AI Outreach Studio
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => void loadDraft()}>
+                Snel concept
+              </Button>
+            </div>
           </CardHeader>
           <CardContent className="space-y-3">
             {draft ? (
