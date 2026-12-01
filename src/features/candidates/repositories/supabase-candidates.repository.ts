@@ -18,6 +18,10 @@ import {
   setVacancyPipelineStage,
 } from "@/features/candidates/services/vacancy-pipeline.service";
 import {
+  mapPipelineRowsToVacancyLinks,
+  UNAVAILABLE_VACANCY_TITLE,
+} from "@/features/candidates/services/pipeline-vacancy-join";
+import {
   buildCandidateInsertFromDiscovery,
   mapCandidateRowToDomain,
 } from "@/features/candidates/repositories/candidate.mapper";
@@ -338,11 +342,14 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
       const vacancyIds = [...new Set((pipelines ?? []).map((p) => p.vacancy_id as string))];
       const vacancyMap = new Map<string, { id: string; title: string; location: string | null }>();
       if (vacancyIds.length > 0) {
-        const { data: vacancyRows } = await this.client
+        const { data: vacancyRows, error: vacancyLookupError } = await this.client
           .from("vacancies")
           .select("id, title, location")
           .eq("organization_id", organizationId)
           .in("id", vacancyIds);
+        if (vacancyLookupError) {
+          throw new CandidatesRepositoryError("Vacatures konden niet worden opgehaald.");
+        }
         for (const v of vacancyRows ?? []) {
           vacancyMap.set(v.id as string, {
             id: v.id as string,
@@ -357,14 +364,26 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
         vacancyLinkCountByCandidate.set(cid, (vacancyLinkCountByCandidate.get(cid) ?? 0) + 1);
         if (pipelineByCandidate.has(cid)) continue;
         const vacancy = vacancyMap.get(row.vacancy_id as string);
-        if (!vacancy) continue;
-        pipelineByCandidate.set(cid, {
-          vacancyId: vacancy.id,
-          vacancyTitle: vacancy.title,
-          vacancyLocation: vacancy.location,
-          pipelineStage: row.stage as string,
-          linkedAt: row.created_at as string,
-        });
+        pipelineByCandidate.set(
+          cid,
+          vacancy
+            ? {
+                vacancyId: vacancy.id,
+                vacancyTitle: vacancy.title,
+                vacancyLocation: vacancy.location,
+                pipelineStage: row.stage as string,
+                linkedAt: row.created_at as string,
+                vacancyUnavailable: false,
+              }
+            : {
+                vacancyId: row.vacancy_id as string,
+                vacancyTitle: UNAVAILABLE_VACANCY_TITLE,
+                vacancyLocation: null,
+                pipelineStage: row.stage as string,
+                linkedAt: row.created_at as string,
+                vacancyUnavailable: true,
+              },
+        );
       }
     }
 
@@ -428,11 +447,14 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
     const vacancyIds = [...new Set((pipelines ?? []).map((p) => p.vacancy_id as string))];
     const vacancyMap = new Map<string, { id: string; title: string; location: string | null }>();
     if (vacancyIds.length > 0) {
-      const { data: vacancyRows } = await this.client
+      const { data: vacancyRows, error: vacancyLookupError } = await this.client
         .from("vacancies")
         .select("id, title, location")
         .eq("organization_id", organizationId)
         .in("id", vacancyIds);
+      if (vacancyLookupError) {
+        throw new CandidatesRepositoryError("Vacatures konden niet worden opgehaald.");
+      }
       for (const v of vacancyRows ?? []) {
         vacancyMap.set(v.id as string, {
           id: v.id as string,
@@ -442,19 +464,23 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
       }
     }
 
-    const vacancies: CandidateVacancyLink[] = (pipelines ?? [])
-      .map((row) => {
-        const vacancy = vacancyMap.get(row.vacancy_id as string);
-        if (!vacancy) return null;
-        return {
-          vacancyId: vacancy.id,
-          vacancyTitle: vacancy.title,
-          vacancyLocation: vacancy.location,
-          pipelineStage: row.stage as string,
-          linkedAt: row.created_at as string,
-        };
-      })
-      .filter((v): v is CandidateVacancyLink => v !== null);
+    const vacancies = mapPipelineRowsToVacancyLinks(
+      (pipelines ?? []).map((row) => ({
+        vacancy_id: row.vacancy_id as string,
+        stage: row.stage as string,
+        created_at: row.created_at as string,
+      })),
+      vacancyMap,
+    );
+
+    const unavailableJoins = vacancies.filter((v) => v.vacancyUnavailable).length;
+    if (unavailableJoins > 0) {
+      console.warn("[Candidates.getDetail] pipeline-vacancy join incomplete", {
+        organizationId,
+        candidateId,
+        unavailableJoins,
+      });
+    }
 
     const proposalsQuery = await this.client
       .from("candidate_discovery_proposals")
@@ -536,7 +562,11 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
     vacancyId: string,
     candidateIds: CandidateId[],
     initialStage: VacancyPipelineStage,
-  ): Promise<{ linked: number; alreadyLinked: CandidateId[] }> {
+  ): Promise<{
+    linked: number;
+    alreadyLinked: CandidateId[];
+    failed: Array<{ candidateId: CandidateId; reason: string }>;
+  }> {
     const { data: vacancy, error: vacancyError } = await this.client
       .from("vacancies")
       .select("id, status")
@@ -554,6 +584,7 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
 
     let linked = 0;
     const alreadyLinked: CandidateId[] = [];
+    const failed: Array<{ candidateId: CandidateId; reason: string }> = [];
 
     for (const candidateId of candidateIds) {
       const { data: candidate, error: candidateError } = await this.client
@@ -564,22 +595,31 @@ export class SupabaseCandidatesRepository implements CandidatesRepository {
         .maybeSingle();
 
       if (candidateError || !candidate) {
-        throw new CandidatesRepositoryError(`Kandidaat ${candidateId} niet gevonden.`);
+        failed.push({
+          candidateId,
+          reason: "Kandidaat niet gevonden in deze organisatie.",
+        });
+        continue;
       }
 
-      const result = await linkExistingCandidateToVacancy(
-        this.client,
-        { organizationId, vacancyId, candidateId },
-        initialStage,
-      );
+      try {
+        const result = await linkExistingCandidateToVacancy(
+          this.client,
+          { organizationId, vacancyId, candidateId },
+          initialStage,
+        );
 
-      if (result.status === "linked") {
-        linked += 1;
-      } else {
-        alreadyLinked.push(candidateId);
+        if (result.status === "linked") {
+          linked += 1;
+        } else {
+          alreadyLinked.push(candidateId);
+        }
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : "Koppelen mislukt.";
+        failed.push({ candidateId, reason });
       }
     }
 
-    return { linked, alreadyLinked };
+    return { linked, alreadyLinked, failed };
   }
 }

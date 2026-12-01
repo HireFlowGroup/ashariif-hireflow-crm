@@ -8,6 +8,7 @@ import {
   linkCandidatesToVacancyBodySchema,
   vacancyIdParamsSchema,
 } from "@/lib/validations/candidates-api";
+import { httpStatusForLinkCandidatesResult } from "@/features/candidates/services/link-candidates-result";
 import { createClient } from "@/lib/supabase/server";
 
 type RouteParams = { params: Promise<{ vacancyId: string }> };
@@ -50,13 +51,21 @@ export async function POST(request: Request, { params }: RouteParams): Promise<N
       parsedBody.data.pipelineStage,
     );
 
-    const status = result.linked === 0 && result.alreadyLinked.length > 0 ? 409 : 201;
+    const status = httpStatusForLinkCandidatesResult({
+      linked: result.linked,
+      alreadyLinked: result.alreadyLinked,
+      failed: result.failed.map((row) => ({
+        candidateId: row.candidateId,
+        reason: row.reason,
+      })),
+    });
 
     return NextResponse.json(
       {
         vacancyId: parsedParams.data.vacancyId,
         linked: result.linked,
         alreadyLinked: result.alreadyLinked,
+        failed: result.failed,
         pipelineStage: parsedBody.data.pipelineStage,
       },
       { status },

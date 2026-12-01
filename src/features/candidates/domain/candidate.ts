@@ -50,6 +50,8 @@ export type CandidateVacancyLink = {
   vacancyLocation: string | null;
   pipelineStage: string;
   linkedAt: string;
+  /** True wanneer pipeline_entries bestaat maar vacancies niet (zelfde org-filter). */
+  vacancyUnavailable?: boolean;
 };
 
 export type CandidateCrmListItem = Candidate & {

@@ -49,5 +49,9 @@ export interface CandidatesRepository {
     vacancyId: string,
     candidateIds: CandidateId[],
     initialStage: VacancyPipelineStage,
-  ): Promise<{ linked: number; alreadyLinked: CandidateId[] }>;
+  ): Promise<{
+    linked: number;
+    alreadyLinked: CandidateId[];
+    failed: Array<{ candidateId: CandidateId; reason: string }>;
+  }>;
 }

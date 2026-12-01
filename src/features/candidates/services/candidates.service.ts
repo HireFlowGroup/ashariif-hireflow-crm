@@ -135,7 +135,11 @@ export class CandidatesService {
     vacancyId: string,
     candidateIds: CandidateId[],
     initialStage: VacancyPipelineStage,
-  ): Promise<{ linked: number; alreadyLinked: CandidateId[] }> {
+  ): Promise<{
+    linked: number;
+    alreadyLinked: CandidateId[];
+    failed: Array<{ candidateId: CandidateId; reason: string }>;
+  }> {
     if (initialStage !== "discovered" && initialStage !== "shortlisted") {
       throw new CandidatesServiceError("Alleen Gevonden of Shortlist is toegestaan bij koppelen.");
     }

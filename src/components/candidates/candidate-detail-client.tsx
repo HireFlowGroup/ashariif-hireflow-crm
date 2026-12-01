@@ -34,7 +34,13 @@ type DetailPayload = {
     recruitmentStatus: string;
     notes: string | null;
   };
-  vacancies: Array<{ vacancyId: string; vacancyTitle: string; vacancyLocation: string | null; pipelineStage: string }>;
+  vacancies: Array<{
+    vacancyId: string;
+    vacancyTitle: string;
+    vacancyLocation: string | null;
+    pipelineStage: string;
+    vacancyUnavailable?: boolean;
+  }>;
   discoveryProposalIds: string[];
   sourcingInsights: Array<{
     proposalId: string;
@@ -167,9 +173,13 @@ export function CandidateDetailClient({ candidateId }: { candidateId: string }) 
             ) : (
               detail.vacancies.map((v) => (
                 <div key={v.vacancyId} className="text-sm">
-                  <Link href={`/vacancies/${v.vacancyId}`} className="font-medium hover:underline">
-                    {v.vacancyTitle}
-                  </Link>
+                  {v.vacancyUnavailable ? (
+                    <span className="font-medium text-muted-foreground">{v.vacancyTitle}</span>
+                  ) : (
+                    <Link href={`/vacancies/${v.vacancyId}`} className="font-medium hover:underline">
+                      {v.vacancyTitle}
+                    </Link>
+                  )}
                   <span className="text-muted-foreground">
                     {" "}
                     · {v.vacancyLocation ?? "locatie onbekend"} ·{" "}

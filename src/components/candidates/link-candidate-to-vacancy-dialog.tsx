@@ -67,16 +67,33 @@ export function LinkCandidateToVacancyDialog(props: LinkCandidateToVacancyDialog
               ? "Deze kandidaat/kandidaten zijn al aan deze vacature gekoppeld."
               : (payload.error ?? "Koppeling bestaat al"),
           );
+        } else if (res.status === 422 && payload.failed?.length) {
+          const summary = payload.failed
+            .map((row: { candidateId: string; reason: string }) => row.reason)
+            .join(" ");
+          setError(summary || payload.error || "Geen kandidaten gekoppeld.");
         } else {
           setError(payload.error ?? "Koppelen mislukt");
         }
         return;
       }
-      if (payload.alreadyLinked?.length > 0 && payload.linked > 0) {
-        setError(
-          `${payload.linked} gekoppeld; ${payload.alreadyLinked.length} had al een koppeling met deze vacature.`,
-        );
+
+      if ((payload.linked ?? 0) === 0) {
+        setError("Geen kandidaten gekoppeld.");
+        return;
       }
+
+      const parts: string[] = [`${payload.linked} gekoppeld.`];
+      if (payload.alreadyLinked?.length > 0) {
+        parts.push(`${payload.alreadyLinked.length} had al een koppeling.`);
+      }
+      if (payload.failed?.length > 0) {
+        parts.push(`${payload.failed.length} mislukt.`);
+      }
+      if (parts.length > 1) {
+        setError(parts.join(" "));
+      }
+
       props.onOpenChange(false);
       props.onSuccess?.();
     } catch {

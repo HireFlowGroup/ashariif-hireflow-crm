@@ -87,6 +87,21 @@ export async function setVacancyPipelineStage(
   return false;
 }
 
+async function pipelineEntryExists(
+  client: SupabaseClient<Database>,
+  input: { organizationId: string; vacancyId: string; candidateId: string },
+): Promise<boolean> {
+  const { data, error } = await client
+    .from("pipeline_entries")
+    .select("id")
+    .eq("organization_id", input.organizationId)
+    .eq("vacancy_id", input.vacancyId)
+    .eq("candidate_id", input.candidateId)
+    .maybeSingle();
+
+  return !error && data != null;
+}
+
 async function insertPipelineStage(
   client: SupabaseClient<Database>,
   input: { organizationId: string; vacancyId: string; candidateId: string },
@@ -106,8 +121,14 @@ async function insertPipelineStage(
     const { error } = await client
       .from("pipeline_entries")
       .insert(row as Database["public"]["Tables"]["pipeline_entries"]["Insert"]);
-    if (!error) return true;
-    if (error.code === "23505") return true;
+    if (!error) {
+      return true;
+    }
+    if (error.code === "23505") {
+      const verified = await pipelineEntryExists(client, input);
+      if (verified) return true;
+      return false;
+    }
     if (!isCheckConstraintViolation(error)) return false;
   }
 
