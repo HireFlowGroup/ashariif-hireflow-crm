@@ -4,6 +4,7 @@ import { createVacanciesService } from "@/features/vacancies/create-vacancies-se
 import { getAuthenticatedServiceContext } from "@/lib/api/authenticated-context";
 import { serializeVacancy } from "@/lib/vacancies/format";
 import { mapVacancyErrorToStatus } from "@/lib/vacancies/api-errors";
+import { vacancyRequestValidationMessage } from "@/lib/vacancies/validation-messages";
 import {
   createVacancyBodySchema,
   listVacanciesQuerySchema,
@@ -125,8 +126,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   const parsed = createVacancyBodySchema.safeParse(body);
 
   if (!parsed.success) {
-    const message = parsed.error.issues[0]?.message ?? "Ongeldige invoer.";
-    return jsonError(message, 400);
+    return jsonError(vacancyRequestValidationMessage(parsed.error), 400);
   }
 
   try {

@@ -6,6 +6,7 @@ import { toCompanyId } from "@/features/companies/domain";
 import { getAuthenticatedServiceContext } from "@/lib/api/authenticated-context";
 import { serializeVacancy } from "@/lib/vacancies/format";
 import { mapVacancyErrorToStatus } from "@/lib/vacancies/api-errors";
+import { vacancyRequestValidationMessage } from "@/lib/vacancies/validation-messages";
 import { updateVacancyBodySchema } from "@/lib/validations/vacancies-api";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8" } as const;
@@ -73,8 +74,7 @@ export async function PATCH(
   const parsed = updateVacancyBodySchema.safeParse(body);
 
   if (!parsed.success) {
-    const message = parsed.error.issues[0]?.message ?? "Ongeldige invoer.";
-    return jsonError(message, 400);
+    return jsonError(vacancyRequestValidationMessage(parsed.error), 400);
   }
 
   try {

@@ -4,9 +4,13 @@ const vacancyStatusSchema = z.enum(["draft", "open", "on_hold", "closed"]);
 
 const employmentTypeSchema = z.enum(["full_time", "part_time", "contract", "temporary"]);
 
+/** Lege/null/undefined → undefined (weglaten); anders getrimde string. */
 const optionalTrimmedString = (max: number, message: string) =>
   z.preprocess(
     (value) => {
+      if (value === null || value === undefined) {
+        return undefined;
+      }
       if (typeof value !== "string") {
         return value;
       }
@@ -17,11 +21,50 @@ const optionalTrimmedString = (max: number, message: string) =>
     z.string().max(max, message).optional(),
   );
 
-const nullableSalarySchema = z
-  .number()
-  .min(0, "Salaris mag niet negatief zijn.")
-  .nullable()
-  .optional();
+/** Voor updates: lege string → null; null blijft null; undefined blijft weg. */
+const optionalNullableTrimmedString = (max: number, message: string) =>
+  z.preprocess(
+    (value) => {
+      if (value === undefined) {
+        return undefined;
+      }
+      if (value === null) {
+        return null;
+      }
+      if (typeof value !== "string") {
+        return value;
+      }
+
+      const trimmed = value.trim();
+      return trimmed.length === 0 ? null : trimmed;
+    },
+    z.string().max(max, message).nullable().optional(),
+  );
+
+const nullableSalarySchema = z.preprocess(
+  (value) => {
+    if (value === null || value === undefined) {
+      return undefined;
+    }
+    if (typeof value === "string") {
+      const trimmed = value.trim().replace(/\s/g, "");
+      if (!trimmed) {
+        return undefined;
+      }
+      const parsed = Number(trimmed);
+      return Number.isNaN(parsed) ? value : parsed;
+    }
+    if (typeof value === "number" && Number.isNaN(value)) {
+      return undefined;
+    }
+    return value;
+  },
+  z
+    .number({ invalid_type_error: "Salaris moet een geldig getal zijn." })
+    .min(0, "Salaris mag niet negatief zijn.")
+    .nullable()
+    .optional(),
+);
 
 function salaryRangeRefine(data: {
   salaryMin?: number | null;
@@ -39,13 +82,17 @@ function salaryRangeRefine(data: {
 
 export const createVacancyInputSchema = z
   .object({
-    companyId: z.string().uuid("Ongeldig bedrijf-id."),
+    companyId: z.string().uuid("Selecteer een geldig bedrijf."),
     title: z
       .string()
       .trim()
-      .min(1, "Vacaturetitel is verplicht.")
-      .max(200, "Vacaturetitel is te lang."),
-    ownerId: z.string().uuid("Ongeldige ownerId.").nullable().optional(),
+      .min(1, "Functietitel is verplicht.")
+      .max(200, "Functietitel is te lang."),
+    ownerId: z
+      .string()
+      .uuid("Ongeldige eigenaar.")
+      .nullable()
+      .optional(),
     description: optionalTrimmedString(10000, "Omschrijving is te lang."),
     location: optionalTrimmedString(200, "Locatie is te lang."),
     employmentType: employmentTypeSchema.optional(),
@@ -55,41 +102,26 @@ export const createVacancyInputSchema = z
     requirements: optionalTrimmedString(10000, "Vereisten zijn te lang."),
   })
   .refine(salaryRangeRefine, {
-    message: "Maximaal salaris mag niet lager zijn dan minimaal salaris.",
+    message: "Maximumsalaris mag niet lager zijn dan minimumsalaris.",
     path: ["salaryMax"],
   });
 
 const updateVacancyFieldsSchema = z.object({
-  companyId: z.string().uuid("Ongeldig bedrijf-id.").optional(),
+  companyId: z.string().uuid("Selecteer een geldig bedrijf.").optional(),
   title: z
     .string()
     .trim()
-    .min(1, "Vacaturetitel mag niet leeg zijn.")
-    .max(200, "Vacaturetitel is te lang.")
+    .min(1, "Functietitel mag niet leeg zijn.")
+    .max(200, "Functietitel is te lang.")
     .optional(),
-  ownerId: z.string().uuid("Ongeldige ownerId.").nullable().optional(),
-  description: z
-    .string()
-    .trim()
-    .max(10000, "Omschrijving is te lang.")
-    .nullable()
-    .optional(),
-  location: z
-    .string()
-    .trim()
-    .max(200, "Locatie is te lang.")
-    .nullable()
-    .optional(),
+  ownerId: z.string().uuid("Ongeldige eigenaar.").nullable().optional(),
+  description: optionalNullableTrimmedString(10000, "Omschrijving is te lang."),
+  location: optionalNullableTrimmedString(200, "Locatie is te lang."),
   employmentType: employmentTypeSchema.optional(),
   salaryMin: nullableSalarySchema,
   salaryMax: nullableSalarySchema,
   status: vacancyStatusSchema.optional(),
-  requirements: z
-    .string()
-    .trim()
-    .max(10000, "Vereisten zijn te lang.")
-    .nullable()
-    .optional(),
+  requirements: optionalNullableTrimmedString(10000, "Vereisten zijn te lang."),
 });
 
 function applyUpdateVacancyRefines<T extends z.ZodRawShape>(
@@ -101,10 +133,10 @@ function applyUpdateVacancyRefines<T extends z.ZodRawShape>(
         Object.entries(value).some(
           ([, fieldValue]) => fieldValue !== undefined,
         ),
-      { message: "Minimaal één veld is verplicht voor een update." },
+      { message: "Wijzig minimaal één veld." },
     )
     .refine(salaryRangeRefine, {
-      message: "Maximaal salaris mag niet lager zijn dan minimaal salaris.",
+      message: "Maximumsalaris mag niet lager zijn dan minimumsalaris.",
       path: ["salaryMax"],
     });
 }
@@ -123,7 +155,7 @@ export const updateVacancyToolParametersSchema = applyUpdateVacancyRefines(
       ([key, fieldValue]) => key !== "vacancyId" && fieldValue !== undefined,
     ),
   {
-    message: "Minimaal één veld naast vacancyId is verplicht voor een update.",
+    message: "Wijzig minimaal één veld naast het vacature-id.",
   },
 );
 
