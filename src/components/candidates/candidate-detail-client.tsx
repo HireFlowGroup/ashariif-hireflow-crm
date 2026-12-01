@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatCandidateDisplayName } from "@/features/candidates/domain/candidate-display";
+import { CandidateCommunicationHistory } from "@/components/candidates/candidate-communication-history";
 import { LinkCandidateToVacancyDialog } from "@/components/candidates/link-candidate-to-vacancy-dialog";
 import { RecruitmentPipelineBadge } from "@/components/candidates/recruitment-pipeline-badge";
 import {
@@ -64,7 +65,11 @@ export function CandidateDetailClient({ candidateId }: { candidateId: string }) 
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [draft, setDraft] = useState<string | null>(null);
+  const [draft, setDraft] = useState<{ subject: string; bodyText: string; vacancyId: string } | null>(
+    null,
+  );
+  const [savingConcept, setSavingConcept] = useState(false);
+  const [historyRefresh, setHistoryRefresh] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
 
@@ -116,7 +121,34 @@ export function CandidateDetailClient({ candidateId }: { candidateId: string }) 
       setError(payload.error ?? "Concept mislukt");
       return;
     }
-    setDraft(`${payload.draft.subject}\n\n${payload.draft.bodyText}`);
+    setDraft({
+      subject: payload.draft.subject,
+      bodyText: payload.draft.bodyText,
+      vacancyId: payload.vacancyId,
+    });
+  };
+
+  const saveConceptToHistory = async () => {
+    if (!draft) return;
+    setSavingConcept(true);
+    setError(null);
+    const res = await fetch(`/api/candidates/${candidateId}/communications`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        channel: "linkedin_manual",
+        vacancyId: draft.vacancyId,
+        subject: draft.subject,
+        bodyText: draft.bodyText,
+      }),
+    });
+    const payload = await res.json();
+    if (!res.ok) {
+      setError(payload.error ?? "Concept opslaan mislukt");
+    } else {
+      setHistoryRefresh((n) => n + 1);
+    }
+    setSavingConcept(false);
   };
 
   if (loading) {
@@ -253,12 +285,30 @@ export function CandidateDetailClient({ candidateId }: { candidateId: string }) 
               <Sparkles className="size-4" /> Genereer
             </Button>
           </CardHeader>
-          <CardContent>
-            {draft ? <pre className="whitespace-pre-wrap rounded border bg-muted/30 p-3 text-xs">{draft}</pre> : (
+          <CardContent className="space-y-3">
+            {draft ? (
+              <>
+                <Badge variant="secondary">Concept — niet verzonden</Badge>
+                <pre className="whitespace-pre-wrap rounded border bg-muted/30 p-3 text-xs">
+                  {`${draft.subject}\n\n${draft.bodyText}`}
+                </pre>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={savingConcept}
+                  onClick={() => void saveConceptToHistory()}
+                >
+                  {savingConcept ? <Loader2 className="size-4 animate-spin" /> : "Opslaan in communicatiehistorie"}
+                </Button>
+              </>
+            ) : (
               <p className="text-xs text-muted-foreground">Handmatig concept — geen automatische verzending.</p>
             )}
           </CardContent>
         </Card>
+
+        <CandidateCommunicationHistory candidateId={candidateId} refreshKey={historyRefresh} />
       </div>
 
       <div className="space-y-4">
