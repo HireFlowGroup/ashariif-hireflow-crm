@@ -49,6 +49,9 @@ function createMockRepository(
     pipelineEntryMatches: vi.fn().mockResolvedValue(true),
     getOutreachMessageStatus: vi.fn(),
     appendEvent: vi.fn().mockResolvedValue(undefined),
+    markManualSent: vi.fn(),
+    linkProviderSent: vi.fn(),
+    cancelConcept: vi.fn(),
     ...overrides,
   };
 }
@@ -93,22 +96,15 @@ describe("CandidateCommunicationsService", () => {
   it("records manual send only from concept", async () => {
     const repository = createMockRepository({
       findById: vi.fn().mockResolvedValue(baseCommunication()),
-      update: vi.fn().mockImplementation(async (_org, _id, patch) =>
-        baseCommunication({
-          deliveryStatus: patch.deliveryStatus ?? "concept",
-          sentAt: patch.sentAt ?? null,
-        }),
-      ),
+      markManualSent: vi
+        .fn()
+        .mockResolvedValue(baseCommunication({ deliveryStatus: "manual_sent", sentAt: "2026-12-01T10:00:00.000Z" })),
     });
     const service = new CandidateCommunicationsService(repository);
 
     const result = await service.recordManualSent(context, "cand-1", "comm-1");
     expect(result.deliveryStatus).toBe("manual_sent");
-    expect(repository.update).toHaveBeenCalledWith(
-      "org-1",
-      "comm-1",
-      expect.objectContaining({ deliveryStatus: "manual_sent" }),
-    );
+    expect(repository.markManualSent).toHaveBeenCalledWith("comm-1");
   });
 
   it("rejects provider link when outreach message is not sent", async () => {
@@ -128,7 +124,7 @@ describe("CandidateCommunicationsService", () => {
     const repository = createMockRepository({
       findById: vi.fn().mockResolvedValue(baseCommunication({ channel: "email" })),
       getOutreachMessageStatus: vi.fn().mockResolvedValue({ status: "sent", sentAt }),
-      update: vi.fn().mockResolvedValue(
+      linkProviderSent: vi.fn().mockResolvedValue(
         baseCommunication({
           channel: "email",
           deliveryStatus: "provider_sent",
@@ -142,5 +138,6 @@ describe("CandidateCommunicationsService", () => {
     const result = await service.linkProviderSent(context, "cand-1", "comm-1", "out-1");
     expect(result.deliveryStatus).toBe("provider_sent");
     expect(result.outreachMessageId).toBe("out-1");
+    expect(repository.linkProviderSent).toHaveBeenCalledWith("comm-1", "out-1");
   });
 });

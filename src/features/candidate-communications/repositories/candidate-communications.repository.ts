@@ -64,6 +64,9 @@ export interface CandidateCommunicationsRepository {
     metadata: CandidateCommunicationEventMetadata;
     createdBy: string | null;
   }): Promise<void>;
+  markManualSent(communicationId: string): Promise<CandidateCommunication>;
+  linkProviderSent(communicationId: string, outreachMessageId: string): Promise<CandidateCommunication>;
+  cancelConcept(communicationId: string): Promise<CandidateCommunication>;
 }
 
 export class CandidateCommunicationsRepositoryError extends Error {

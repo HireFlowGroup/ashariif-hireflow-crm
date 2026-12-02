@@ -151,11 +151,7 @@ export class CandidateCommunicationsService {
       }
     }
 
-    const updated = await this.repository.update(context.organizationId, communicationId, {
-      ...patch,
-      approvedBy: context.userId,
-      approvedAt: new Date().toISOString(),
-    });
+    const updated = await this.repository.update(context.organizationId, communicationId, patch);
 
     await this.repository.appendEvent({
       organizationId: context.organizationId,
@@ -188,28 +184,7 @@ export class CandidateCommunicationsService {
       }
     }
 
-    const sentAt = new Date().toISOString();
-    const updated = await this.repository.update(context.organizationId, communicationId, {
-      deliveryStatus: "manual_sent",
-      sentAt,
-      approvedBy: context.userId,
-      approvedAt: sentAt,
-    });
-
-    await this.repository.appendEvent({
-      organizationId: context.organizationId,
-      candidateCommunicationId: communicationId,
-      eventType: "manual_sent_recorded",
-      metadata: {
-        channel: existing.channel,
-        fromStatus: "concept",
-        toStatus: "manual_sent",
-        reasonCode: "user_confirmed_manual_delivery",
-      },
-      createdBy: context.userId,
-    });
-
-    return updated;
+    return this.repository.markManualSent(communicationId);
   }
 
   async linkProviderSent(
@@ -245,27 +220,7 @@ export class CandidateCommunicationsService {
       );
     }
 
-    const sentAt = outreach.sentAt ?? new Date().toISOString();
-    const updated = await this.repository.update(context.organizationId, communicationId, {
-      deliveryStatus: "provider_sent",
-      outreachMessageId,
-      sentAt,
-    });
-
-    await this.repository.appendEvent({
-      organizationId: context.organizationId,
-      candidateCommunicationId: communicationId,
-      eventType: "provider_linked",
-      metadata: {
-        channel: "email",
-        fromStatus: existing.deliveryStatus,
-        toStatus: "provider_sent",
-        reasonCode: "outreach_message_sent",
-      },
-      createdBy: context.userId,
-    });
-
-    return updated;
+    return this.repository.linkProviderSent(communicationId, outreachMessageId);
   }
 
   async cancelConcept(
@@ -275,19 +230,7 @@ export class CandidateCommunicationsService {
   ): Promise<CandidateCommunication> {
     const existing = await this.requireConceptForCandidate(context, candidateId, communicationId);
 
-    const updated = await this.repository.update(context.organizationId, communicationId, {
-      deliveryStatus: "cancelled",
-    });
-
-    await this.repository.appendEvent({
-      organizationId: context.organizationId,
-      candidateCommunicationId: communicationId,
-      eventType: "cancelled",
-      metadata: { fromStatus: existing.deliveryStatus, toStatus: "cancelled" },
-      createdBy: context.userId,
-    });
-
-    return updated;
+    return this.repository.cancelConcept(communicationId);
   }
 
   private async requireForCandidate(

@@ -139,13 +139,6 @@ export function createSupabaseCandidateCommunicationsRepository(
       if (patch.subject !== undefined) dbPatch.subject = patch.subject;
       if (patch.bodyText !== undefined) dbPatch.body_text = patch.bodyText;
       if (patch.recipientEmail !== undefined) dbPatch.recipient_email = patch.recipientEmail;
-      if (patch.approvedBy !== undefined) dbPatch.approved_by = patch.approvedBy;
-      if (patch.approvedAt !== undefined) dbPatch.approved_at = patch.approvedAt;
-      if (patch.deliveryStatus !== undefined) dbPatch.delivery_status = patch.deliveryStatus;
-      if (patch.sentAt !== undefined) dbPatch.sent_at = patch.sentAt;
-      if (patch.failedAt !== undefined) dbPatch.failed_at = patch.failedAt;
-      if (patch.failureCode !== undefined) dbPatch.failure_code = patch.failureCode;
-      if (patch.outreachMessageId !== undefined) dbPatch.outreach_message_id = patch.outreachMessageId;
 
       const { data, error } = await client
         .from("candidate_communications" as never)
@@ -155,6 +148,51 @@ export function createSupabaseCandidateCommunicationsRepository(
         .select("*")
         .single();
 
+      if (error) {
+        throw new CandidateCommunicationsRepositoryError(error.message, "database");
+      }
+      if (!data) {
+        throw new CandidateCommunicationsRepositoryError("Communicatie niet gevonden", "not_found");
+      }
+      return mapRow(data as CommunicationRow);
+    },
+
+    async markManualSent(communicationId) {
+      const { data, error } = await client.rpc(
+        "mark_candidate_communication_manual_sent",
+        { p_communication_id: communicationId } as never,
+      );
+      if (error) {
+        throw new CandidateCommunicationsRepositoryError(error.message, "database");
+      }
+      if (!data) {
+        throw new CandidateCommunicationsRepositoryError("Communicatie niet gevonden", "not_found");
+      }
+      return mapRow(data as CommunicationRow);
+    },
+
+    async linkProviderSent(communicationId, outreachMessageId) {
+      const { data, error } = await client.rpc(
+        "link_candidate_communication_provider_sent",
+        {
+          p_communication_id: communicationId,
+          p_outreach_message_id: outreachMessageId,
+        } as never,
+      );
+      if (error) {
+        throw new CandidateCommunicationsRepositoryError(error.message, "database");
+      }
+      if (!data) {
+        throw new CandidateCommunicationsRepositoryError("Communicatie niet gevonden", "not_found");
+      }
+      return mapRow(data as CommunicationRow);
+    },
+
+    async cancelConcept(communicationId) {
+      const { data, error } = await client.rpc(
+        "cancel_candidate_communication_concept",
+        { p_communication_id: communicationId } as never,
+      );
       if (error) {
         throw new CandidateCommunicationsRepositoryError(error.message, "database");
       }

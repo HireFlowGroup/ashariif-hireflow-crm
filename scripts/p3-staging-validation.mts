@@ -39,6 +39,54 @@ const CAND_B = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 
 import { createHmac } from "node:crypto";
 
+async function seedSyntheticTenants(admin: ReturnType<typeof createClient>) {
+  await admin.from("organizations").upsert([
+    { id: ORG_A, name: "Org Alpha", slug: "org-alpha-p3-smoke" },
+    { id: ORG_B, name: "Org Beta", slug: "org-beta-p3-smoke" },
+  ] as never);
+
+  const userA = await admin.auth.admin.createUser({
+    id: USER_A,
+    email: "alpha-p3-staging@test.local",
+    password: "password",
+    email_confirm: true,
+  });
+  if (!userA.data.user) {
+    await admin.auth.admin.updateUserById(USER_A, { email_confirm: true });
+  }
+  const userB = await admin.auth.admin.createUser({
+    id: USER_B,
+    email: "beta-p3-staging@test.local",
+    password: "password",
+    email_confirm: true,
+  });
+  if (!userB.data.user) {
+    await admin.auth.admin.updateUserById(USER_B, { email_confirm: true });
+  }
+
+  await admin.from("profiles").upsert([
+    { id: USER_A, organization_id: ORG_A, full_name: "Alpha User", role: "admin" },
+    { id: USER_B, organization_id: ORG_B, full_name: "Beta User", role: "admin" },
+  ] as never);
+
+  await admin.from("candidates").upsert([
+    {
+      id: CAND_A,
+      organization_id: ORG_A,
+      first_name: "Anna",
+      last_name: "Alpha",
+      status: "new",
+    },
+    {
+      id: CAND_B,
+      organization_id: ORG_B,
+      first_name: "Bob",
+      last_name: "Beta",
+      status: "new",
+    },
+  ] as never);
+}
+
 function signUserJwtSync(userId: string): string {
   const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
   const payload = Buffer.from(
@@ -65,6 +113,8 @@ async function main() {
   }
 
   const results: string[] = [];
+
+  await seedSyntheticTenants(admin);
 
   await admin
     .from("candidate_communications")
@@ -141,6 +191,8 @@ async function main() {
 
   if (firstLinkedInErr) {
     results.push(`FAIL first linkedin concept: ${firstLinkedInErr.message}`);
+  } else {
+    results.push("PASS first linkedin concept");
   }
 
   const { error: dupErr } = await clientA.from("candidate_communications").insert({
