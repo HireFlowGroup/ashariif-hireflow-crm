@@ -66,6 +66,14 @@ async function main() {
 
   const results: string[] = [];
 
+  await admin
+    .from("candidate_communications")
+    .delete()
+    .eq("organization_id", ORG_A)
+    .eq("candidate_id", CAND_A);
+
+  results.push("PASS synthetic reset for candidate A communications");
+
   const tokenA = signUserJwtSync(USER_A);
   const clientA = createClient(SUPABASE_URL, ANON_KEY, {
     auth: { persistSession: false },
@@ -119,6 +127,20 @@ async function main() {
     results.push("FAIL concept has sent_at or wrong status");
   } else {
     results.push("PASS concept insert without sent_at");
+  }
+
+  const { error: firstLinkedInErr } = await clientA.from("candidate_communications").insert({
+    organization_id: ORG_A,
+    candidate_id: CAND_A,
+    channel: "linkedin_manual",
+    delivery_status: "concept",
+    subject: "first-li",
+    body_text: "x",
+    created_by: USER_A,
+  } as never);
+
+  if (firstLinkedInErr) {
+    results.push(`FAIL first linkedin concept: ${firstLinkedInErr.message}`);
   }
 
   const { error: dupErr } = await clientA.from("candidate_communications").insert({
