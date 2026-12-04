@@ -170,6 +170,21 @@ async function main() {
     results.push(concept.created_by === USER_A ? "PASS R5 created_by forced to auth.uid()" : "FAIL R5 created_by spoof");
     const commId = concept.id as string;
 
+    // P3.2A S1 — concept content patch (PostgREST authenticated)
+    const { data: patchedConcept, error: patchConceptErr } = await clientA
+      .from("candidate_communications")
+      .update({ subject: "Legit patched", body_text: "Body patched" } as never)
+      .eq("id", commId)
+      .select("subject, body_text")
+      .single();
+    results.push(
+      !patchConceptErr &&
+        patchedConcept?.subject === "Legit patched" &&
+        patchedConcept?.body_text === "Body patched"
+        ? "PASS S1 concept content update via PostgREST"
+        : `FAIL S1 concept content update: ${patchConceptErr?.message ?? "state"}`,
+    );
+
     // R4 direct provider_sent update
     const { error: directProvider } = await clientA
       .from("candidate_communications")
@@ -192,8 +207,115 @@ async function main() {
     );
     results.push(
       !manualErr && manual?.delivery_status === "manual_sent"
-        ? "PASS legitimate manual_sent RPC"
-        : `FAIL legitimate manual_sent: ${manualErr?.message ?? "state"}`,
+        ? "PASS S2 legitimate manual_sent RPC"
+        : `FAIL S2 legitimate manual_sent: ${manualErr?.message ?? "state"}`,
+    );
+
+    // P3.2A S4 — block body patch on manual_sent
+    const { error: patchSentBody } = await clientA
+      .from("candidate_communications")
+      .update({ body_text: "Tampered after send" } as never)
+      .eq("id", commId);
+    results.push(
+      patchSentBody?.message?.includes("Inhoud kan alleen worden gewijzigd voor open concepten")
+        ? "PASS S4 PostgREST body patch blocked on manual_sent"
+        : `FAIL S4 manual_sent body patch: ${patchSentBody?.message ?? "allowed"}`,
+    );
+
+    // P3.2A S6 — block revert to concept (trigger message or column-grant deny)
+    const { error: revertConcept } = await clientA
+      .from("candidate_communications")
+      .update({ delivery_status: "concept", sent_at: null } as never)
+      .eq("id", commId);
+    const s6Blocked =
+      Boolean(revertConcept) &&
+      (revertConcept?.message?.includes("Statuswijzigingen alleen via beveiligde RPC-functies") ||
+        revertConcept?.message?.includes("Status kan niet meer worden gewijzigd na afronding van het concept") ||
+        revertConcept?.message?.toLowerCase().includes("permission denied"));
+    results.push(
+      s6Blocked
+        ? "PASS S6 revert manual_sent to concept blocked"
+        : `FAIL S6 status revert: ${revertConcept?.message ?? "allowed"}`,
+    );
+
+    // P3.2A S3 — new concept on same channel after manual_sent
+    const { data: conceptAfterSent, error: conceptAfterSentErr } = await clientA
+      .from("candidate_communications")
+      .insert({
+        organization_id: ORG_A,
+        candidate_id: CAND_A,
+        channel: "email",
+        delivery_status: "concept",
+        subject: "New after sent",
+        body_text: "Fresh concept",
+        created_by: USER_A,
+      } as never)
+      .select("id")
+      .single();
+    results.push(
+      !conceptAfterSentErr && conceptAfterSent?.id
+        ? "PASS S3 new email concept allowed after manual_sent"
+        : `FAIL S3 new concept after sent: ${conceptAfterSentErr?.message ?? "missing"}`,
+    );
+
+    if (conceptAfterSent?.id) {
+      await admin.from("candidate_communications").delete().eq("id", conceptAfterSent.id);
+    }
+
+    // P3.2A final — service_role cannot bypass immutability (no trusted GUC via PostgREST)
+    const { error: adminBodyTamper } = await admin
+      .from("candidate_communications")
+      .update({ body_text: "service_role tamper" } as never)
+      .eq("id", commId);
+    results.push(
+      adminBodyTamper?.message?.includes("Inhoud kan alleen worden gewijzigd voor open concepten")
+        ? "PASS S10 service_role body patch blocked on manual_sent (no GUC bypass)"
+        : `FAIL S10 service_role body patch: ${adminBodyTamper?.message ?? "allowed"}`,
+    );
+
+    const { error: adminCtxTamper } = await admin
+      .from("candidate_communications")
+      .update({ candidate_id: CAND_B } as never)
+      .eq("id", commId);
+    results.push(
+      adminCtxTamper?.message?.includes(
+        "Communicatiecontext kan niet worden gewijzigd na afronding van het concept",
+      )
+        ? "PASS S11 service_role context patch blocked on manual_sent"
+        : `FAIL S11 service_role context patch: ${adminCtxTamper?.message ?? "allowed"}`,
+    );
+
+    const { error: adminStatusTamper } = await admin
+      .from("candidate_communications")
+      .update({ delivery_status: "cancelled" } as never)
+      .eq("id", commId);
+    results.push(
+      adminStatusTamper?.message?.includes(
+        "Status kan niet meer worden gewijzigd na afronding van het concept",
+      )
+        ? "PASS S12 service_role status patch blocked on manual_sent (trusted GUC irrelevant)"
+        : `FAIL S12 service_role status patch: ${adminStatusTamper?.message ?? "allowed"}`,
+    );
+
+    const anonClient = createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: false } });
+    const { error: anonRpcErr } = await anonClient.rpc("mark_candidate_communication_manual_sent", {
+      p_communication_id: commId,
+    });
+    results.push(
+      anonRpcErr ? "PASS S13 anon cannot execute manual_sent RPC" : "FAIL S13 anon executed manual_sent RPC",
+    );
+
+    const { error: eventUpd } = await clientA
+      .from("candidate_communication_events")
+      .update({ metadata: { tampered: true } } as never)
+      .eq("organization_id", ORG_A)
+      .limit(1);
+    results.push(
+      eventUpd && !eventUpd.message?.includes("0 rows")
+        ? "INFO S14 events UPDATE still permitted for authenticated (known gap; out of P3.2A scope)"
+        : eventUpd
+          ? `INFO S14 events UPDATE error: ${eventUpd.message}`
+          : "WARN S14 events UPDATE may have succeeded — audit trail risk",
     );
 
     // R2 event org mismatch
@@ -297,6 +419,57 @@ async function main() {
         !goodLink && linked?.delivery_status === "provider_sent"
           ? "PASS legitimate provider_sent RPC"
           : `FAIL legitimate provider_sent: ${goodLink?.message ?? "state"}`,
+      );
+
+      const { error: patchProviderSubject } = await clientA
+        .from("candidate_communications")
+        .update({ subject: "Tampered provider sent" } as never)
+        .eq("id", emailConcept.id);
+      results.push(
+        patchProviderSubject?.message?.includes(
+          "Inhoud kan alleen worden gewijzigd voor open concepten",
+        )
+          ? "PASS S5 PostgREST subject patch blocked on provider_sent"
+          : `FAIL S5 provider_sent subject patch: ${patchProviderSubject?.message ?? "allowed"}`,
+      );
+    }
+
+    // P3.2A S8/S9 — cancel concept then block content patch
+    const { data: cancelTarget } = await clientA
+      .from("candidate_communications")
+      .insert({
+        organization_id: ORG_A,
+        candidate_id: CAND_A,
+        channel: "email",
+        delivery_status: "concept",
+        subject: "To cancel",
+        body_text: "x",
+        recipient_email: "cancel@example.invalid",
+        idempotency_key: `p3-2a-cancel-${Date.now()}`,
+        created_by: USER_A,
+      } as never)
+      .select("id")
+      .single();
+
+    if (cancelTarget?.id) {
+      const { data: cancelled, error: cancelErr } = await clientA.rpc(
+        "cancel_candidate_communication_concept",
+        { p_communication_id: cancelTarget.id },
+      );
+      results.push(
+        !cancelErr && cancelled?.delivery_status === "cancelled"
+          ? "PASS S8 cancel_candidate_communication_concept RPC"
+          : `FAIL S8 cancel RPC: ${cancelErr?.message ?? "state"}`,
+      );
+
+      const { error: patchCancelled } = await clientA
+        .from("candidate_communications")
+        .update({ body_text: "Edit cancelled" } as never)
+        .eq("id", cancelTarget.id);
+      results.push(
+        patchCancelled?.message?.includes("Inhoud kan alleen worden gewijzigd voor open concepten")
+          ? "PASS S9 PostgREST body patch blocked on cancelled"
+          : `FAIL S9 cancelled body patch: ${patchCancelled?.message ?? "allowed"}`,
       );
     }
   }
