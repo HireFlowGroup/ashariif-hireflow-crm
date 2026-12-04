@@ -44,6 +44,8 @@ describe("generateOutreachStudioMessage", () => {
       tone: "professional",
     });
     expect(en.subject).toContain("introduction");
+    expect(en.bodyText).toContain("[Your name / HireFlow]");
+    expect(en.bodyText).not.toContain("[Uw naam / HireFlow]");
   });
 
   it("includes only provided role and employer", () => {

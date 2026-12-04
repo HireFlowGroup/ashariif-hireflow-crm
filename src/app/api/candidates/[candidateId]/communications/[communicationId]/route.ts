@@ -10,6 +10,51 @@ import {
 
 type RouteParams = { params: Promise<{ candidateId: string; communicationId: string }> };
 
+function httpStatusForError(error: CandidateCommunicationsError): number {
+  switch (error.code) {
+    case "not_found":
+      return 404;
+    case "forbidden":
+      return 403;
+    case "conflict":
+      return 409;
+    case "opt_out":
+    case "invalid_state":
+    case "duplicate_provider":
+      return 422;
+    default:
+      return 500;
+  }
+}
+
+export async function GET(_request: Request, { params }: RouteParams): Promise<NextResponse> {
+  const context = await getAuthenticatedServiceContext();
+  if (!context) {
+    return NextResponse.json({ error: "Niet geautoriseerd" }, { status: 401 });
+  }
+
+  const routeParams = await params;
+  const idParsed = candidateCommunicationItemParamsSchema.safeParse(routeParams);
+  if (!idParsed.success) {
+    return NextResponse.json({ error: "Ongeldige parameters" }, { status: 400 });
+  }
+
+  try {
+    const service = await createCandidateCommunicationsService();
+    const item = await service.getForCandidate(
+      context,
+      idParsed.data.candidateId,
+      idParsed.data.communicationId,
+    );
+    return NextResponse.json({ item });
+  } catch (error) {
+    if (error instanceof CandidateCommunicationsError) {
+      return NextResponse.json({ error: error.message }, { status: httpStatusForError(error) });
+    }
+    return NextResponse.json({ error: "Laden mislukt" }, { status: 500 });
+  }
+}
+
 export async function PATCH(request: Request, { params }: RouteParams): Promise<NextResponse> {
   const context = await getAuthenticatedServiceContext();
   if (!context) {
@@ -48,9 +93,7 @@ export async function PATCH(request: Request, { params }: RouteParams): Promise<
     return NextResponse.json({ item });
   } catch (error) {
     if (error instanceof CandidateCommunicationsError) {
-      const status =
-        error.code === "not_found" ? 404 : error.code === "conflict" ? 409 : 422;
-      return NextResponse.json({ error: error.message }, { status });
+      return NextResponse.json({ error: error.message }, { status: httpStatusForError(error) });
     }
     return NextResponse.json({ error: "Bijwerken mislukt" }, { status: 500 });
   }

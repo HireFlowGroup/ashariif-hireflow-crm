@@ -37,6 +37,18 @@ export type CreateConceptInput = {
 export class CandidateCommunicationsService {
   constructor(private readonly repository: CandidateCommunicationsRepository) {}
 
+  async getForCandidate(
+    context: AuthenticatedServiceContext,
+    candidateId: string,
+    communicationId: string,
+  ): Promise<CandidateCommunication> {
+    const exists = await this.repository.candidateInOrganization(context.organizationId, candidateId);
+    if (!exists) {
+      throw new CandidateCommunicationsError("Kandidaat niet gevonden", "not_found");
+    }
+    return this.requireForCandidate(context, candidateId, communicationId);
+  }
+
   async listForCandidate(
     context: AuthenticatedServiceContext,
     candidateId: string,

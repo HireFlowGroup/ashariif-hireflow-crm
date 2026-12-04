@@ -39,6 +39,17 @@ function toneIntro(tone: OutreachStudioTone, locale: OutreachStudioLocale): stri
   return "Ik neem contact op over een mogelijk passende kans.";
 }
 
+function signaturePlaceholder(locale: OutreachStudioLocale): string {
+  switch (locale) {
+    case "en":
+      return "[Your name / HireFlow]";
+    case "ar":
+      return "[اسمك / HireFlow]";
+    default:
+      return "[Uw naam / HireFlow]";
+  }
+}
+
 function buildFacts(ctx: OutreachStudioContext): string[] {
   const facts: string[] = [];
   if (ctx.role) facts.push(`role:${ctx.role}`);
@@ -132,7 +143,7 @@ export function generateOutreachStudioMessage(
     cta,
     "",
     request.locale === "en" ? "Kind regards," : request.locale === "ar" ? "مع التحية،" : "Met vriendelijke groet,",
-    "[Uw naam / HireFlow]",
+    signaturePlaceholder(request.locale),
   ];
 
   if (ctx.priorSubjects.length > 0) {

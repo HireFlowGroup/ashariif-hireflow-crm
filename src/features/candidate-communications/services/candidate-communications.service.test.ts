@@ -93,6 +93,17 @@ describe("CandidateCommunicationsService", () => {
     ).rejects.toMatchObject({ code: "opt_out" });
   });
 
+  it("getForCandidate hides wrong-candidate rows", async () => {
+    const repository = createMockRepository({
+      findById: vi.fn().mockResolvedValue(baseCommunication({ candidateId: "other" })),
+    });
+    const service = new CandidateCommunicationsService(repository);
+
+    await expect(service.getForCandidate(context, "cand-1", "comm-1")).rejects.toMatchObject({
+      code: "not_found",
+    });
+  });
+
   it("records manual send only from concept", async () => {
     const repository = createMockRepository({
       findById: vi.fn().mockResolvedValue(baseCommunication()),
