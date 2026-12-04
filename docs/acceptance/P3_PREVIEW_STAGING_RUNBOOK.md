@@ -62,7 +62,8 @@ Gebruik `scripts/p3-0-communications-smoke.sql` alleen op **vcmegbghsaqagikfxces
 
 ## 4. Verificatie
 
-- Commit: `5d38b09` op `feat/p3-1-outreach-studio`
+- Branch: `feat/p3-1-outreach-studio`
+- **Laatste functionele staging commit (P3.1):** `16ce681` — zie `docs/acceptance/P3_1_OUTREACH_STUDIO_FUNCTIONAL_CLOSURE_2026-12-04.md`
 - Preview: `https://hireflow-ai-git-feat-p3-1-outreach-studio-hireflowgroup1.vercel.app`
 - Route: `/outreach/studio`
 - Lokaal validatiescript (localhost DB): `npx tsx scripts/p3-staging-validation.mts`

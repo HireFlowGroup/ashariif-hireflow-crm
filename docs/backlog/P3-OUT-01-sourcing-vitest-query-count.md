@@ -10,7 +10,7 @@
 ## Acceptatie (later)
 
 - Test en implementatie aligneren op gewenst query-cap gedrag, of test bijwerken naar actuele productregels.
-- Volledige suite 646/646 zonder P3-release te blokkeren.
+- Volledige suite groen zonder P3-release te blokkeren (peil op branch na P3.1 closure: **655/656 pass**, 1 fail dit item).
 
 ## P3-release
 
