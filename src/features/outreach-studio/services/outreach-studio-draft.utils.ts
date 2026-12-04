@@ -39,3 +39,27 @@ export function findOpenConceptForContext(
       item.id !== input.excludeId,
   );
 }
+
+export function canHydrateCommunicationFromUrl(input: {
+  stateCandidateId: string;
+  urlCandidateId: string | null;
+  urlCommunicationId: string | null;
+}): boolean {
+  const commId = input.urlCommunicationId?.trim() ?? "";
+  const urlCand = input.urlCandidateId?.trim() ?? "";
+  if (!input.stateCandidateId || !commId || !urlCand) return false;
+  return urlCand === input.stateCandidateId;
+}
+
+export function makeCommunicationHydrationKey(candidateId: string, communicationId: string): string {
+  return `${candidateId}::${communicationId}`;
+}
+
+export function isStaleCandidateRequest(
+  requestGeneration: number,
+  currentGeneration: number,
+  requestCandidateId: string,
+  currentCandidateId: string,
+): boolean {
+  return requestGeneration !== currentGeneration || requestCandidateId !== currentCandidateId;
+}

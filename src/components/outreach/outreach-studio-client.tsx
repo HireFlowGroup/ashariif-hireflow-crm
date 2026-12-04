@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   Copy,
@@ -36,9 +36,12 @@ import {
   type OutreachStudioTone,
 } from "@/features/outreach-studio/domain/types";
 import {
+  canHydrateCommunicationFromUrl,
   findOpenConceptForContext,
   isCommunicationReadOnly,
+  isStaleCandidateRequest,
   isStudioEditorDirty,
+  makeCommunicationHydrationKey,
   type StudioEditorSnapshot,
 } from "@/features/outreach-studio/services/outreach-studio-draft.utils";
 
@@ -86,6 +89,9 @@ export function OutreachStudioClient({
   initialCommunicationId?: string;
 }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const urlCandidateId = searchParams.get("candidateId") ?? "";
+  const urlCommunicationId = searchParams.get("communicationId") ?? "";
   const [search, setSearch] = useState("");
   const [candidates, setCandidates] = useState<CandidateRow[]>([]);
   const [candidateId, setCandidateId] = useState(initialCandidateId ?? "");
@@ -123,6 +129,16 @@ export function OutreachStudioClient({
   const saveInFlight = useRef(false);
   const markInFlight = useRef(false);
   const hydratedCommunicationRef = useRef<string | null>(null);
+  const candidateIdRef = useRef(candidateId);
+  const vacancyIdRef = useRef(vacancyId);
+  const communicationLoadGenerationRef = useRef(0);
+  const historyLoadGenerationRef = useRef(0);
+  const candidateContextLoadGenerationRef = useRef(0);
+
+  useEffect(() => {
+    candidateIdRef.current = candidateId;
+    vacancyIdRef.current = vacancyId;
+  }, [candidateId, vacancyId]);
 
   const editorReadOnly = activeDeliveryStatus !== null && isCommunicationReadOnly(activeDeliveryStatus);
 
@@ -174,12 +190,25 @@ export function OutreachStudioClient({
 
   const loadHistory = useCallback(async () => {
     if (!candidateId) return;
+    const requestCandidateId = candidateId;
+    const requestVacancyId = vacancyId;
+    const generation = ++historyLoadGenerationRef.current;
     const [filteredRes, allRes] = await Promise.all([
       fetch(
-        `/api/candidates/${candidateId}/communications${vacancyId ? `?vacancyId=${vacancyId}` : ""}`,
+        `/api/candidates/${requestCandidateId}/communications${requestVacancyId ? `?vacancyId=${requestVacancyId}` : ""}`,
       ),
-      fetch(`/api/candidates/${candidateId}/communications`),
+      fetch(`/api/candidates/${requestCandidateId}/communications`),
     ]);
+    if (
+      isStaleCandidateRequest(
+        generation,
+        historyLoadGenerationRef.current,
+        requestCandidateId,
+        candidateIdRef.current,
+      )
+    ) {
+      return;
+    }
     const filteredPayload = await filteredRes.json();
     const allPayload = await allRes.json();
     if (filteredRes.ok) setHistory((filteredPayload.items ?? []).map(mapHistoryItem));
@@ -189,8 +218,20 @@ export function OutreachStudioClient({
   const loadCandidateContext = useCallback(
     async (id: string, preferredVacancyId?: string) => {
       if (!id) return;
-      const res = await fetch(`/api/candidates/${id}`);
+      const requestCandidateId = id;
+      const generation = ++candidateContextLoadGenerationRef.current;
+      const res = await fetch(`/api/candidates/${requestCandidateId}`);
       const payload = await res.json();
+      if (
+        isStaleCandidateRequest(
+          generation,
+          candidateContextLoadGenerationRef.current,
+          requestCandidateId,
+          candidateIdRef.current,
+        )
+      ) {
+        return;
+      }
       if (!res.ok) {
         setError(payload.error ?? "Kandidaat laden mislukt");
         return;
@@ -204,12 +245,12 @@ export function OutreachStudioClient({
       const vac =
         preferredVacancyId && links.some((l) => l.vacancyId === preferredVacancyId)
           ? preferredVacancyId
-          : vacancyId && links.some((l) => l.vacancyId === vacancyId)
-            ? vacancyId
+          : vacancyIdRef.current && links.some((l) => l.vacancyId === vacancyIdRef.current)
+            ? vacancyIdRef.current
             : (links[0]?.vacancyId ?? "");
       if (vac) setVacancyId(vac);
     },
-    [vacancyId],
+    [],
   );
 
   const applyCommunicationToEditor = useCallback((item: HistoryItem) => {
@@ -249,14 +290,29 @@ export function OutreachStudioClient({
   }, [candidateId, syncStudioUrl, vacancyId]);
 
   const openCommunicationById = useCallback(
-    async (communicationId: string) => {
-      if (!candidateId) return;
+    async (communicationId: string, forCandidateId: string) => {
+      if (!forCandidateId) return;
+      const generation = ++communicationLoadGenerationRef.current;
       setLoadingCommunication(true);
-      setError(null);
+      if (forCandidateId === candidateIdRef.current) {
+        setError(null);
+      }
       const res = await fetch(
-        `/api/candidates/${candidateId}/communications/${communicationId}`,
+        `/api/candidates/${forCandidateId}/communications/${communicationId}`,
       );
       const payload = await res.json();
+      const stale = isStaleCandidateRequest(
+        generation,
+        communicationLoadGenerationRef.current,
+        forCandidateId,
+        candidateIdRef.current,
+      );
+      if (stale) {
+        if (communicationLoadGenerationRef.current === generation) {
+          setLoadingCommunication(false);
+        }
+        return;
+      }
       if (!res.ok) {
         setError(payload.error ?? "Concept laden mislukt");
         setLoadingCommunication(false);
@@ -266,7 +322,7 @@ export function OutreachStudioClient({
       applyCommunicationToEditor(item);
       setLoadingCommunication(false);
     },
-    [applyCommunicationToEditor, candidateId],
+    [applyCommunicationToEditor],
   );
 
   const tryOpenHistoryItem = useCallback(
@@ -294,11 +350,41 @@ export function OutreachStudioClient({
   }, [initialCandidateId]);
 
   useEffect(() => {
-    if (!candidateId || !initialCommunicationId) return;
-    if (hydratedCommunicationRef.current === initialCommunicationId) return;
-    hydratedCommunicationRef.current = initialCommunicationId;
-    void openCommunicationById(initialCommunicationId);
-  }, [candidateId, initialCommunicationId, openCommunicationById]);
+    if (
+      !canHydrateCommunicationFromUrl({
+        stateCandidateId: candidateId,
+        urlCandidateId: urlCandidateId || initialCandidateId || null,
+        urlCommunicationId: urlCommunicationId || initialCommunicationId || null,
+      })
+    ) {
+      return;
+    }
+    const commId = (urlCommunicationId || initialCommunicationId)!;
+    const hydrationKey = makeCommunicationHydrationKey(candidateId, commId);
+    if (hydratedCommunicationRef.current === hydrationKey) return;
+    hydratedCommunicationRef.current = hydrationKey;
+    void openCommunicationById(commId, candidateId);
+  }, [
+    candidateId,
+    urlCandidateId,
+    urlCommunicationId,
+    initialCandidateId,
+    initialCommunicationId,
+    openCommunicationById,
+  ]);
+
+  useEffect(() => {
+    if (
+      urlCommunicationId &&
+      urlCandidateId &&
+      urlCandidateId !== candidateId
+    ) {
+      return;
+    }
+    if (!urlCommunicationId && hydratedCommunicationRef.current) {
+      hydratedCommunicationRef.current = null;
+    }
+  }, [candidateId, urlCandidateId, urlCommunicationId]);
 
   useEffect(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -483,10 +569,26 @@ export function OutreachStudioClient({
   const handleCandidateChange = (nextId: string) => {
     if (nextId === candidateId) return;
     if (isDirty && !confirmDiscardDirty()) return;
+    communicationLoadGenerationRef.current += 1;
+    historyLoadGenerationRef.current += 1;
+    candidateContextLoadGenerationRef.current += 1;
+    setError(null);
+    setLoadingCommunication(false);
+    hydratedCommunicationRef.current = null;
     setCandidateId(nextId);
     setVacancyId("");
-    clearEditor();
-    hydratedCommunicationRef.current = null;
+    setVacancies([]);
+    setHistory([]);
+    setAllHistory([]);
+    setActiveCommunicationId(null);
+    setActiveDeliveryStatus(null);
+    setSubject("");
+    setBodyText("");
+    setEditorSnapshot(null);
+    setLoadedFromDb(false);
+    setGenerationProvider(null);
+    setWarnings([]);
+    setFactsUsed([]);
     syncStudioUrl({ candidateId: nextId || undefined, vacancyId: undefined, communicationId: null });
   };
 
@@ -669,7 +771,12 @@ export function OutreachStudioClient({
               ) : null}
               <div className="flex flex-wrap gap-2">
                 <Badge variant={editorReadOnly ? "outline" : "secondary"}>{statusBadgeLabel}</Badge>
-                <Badge variant="outline">{outreachStudioProviderLabel(generationProvider)}</Badge>
+                <Badge variant="outline">
+                  {outreachStudioProviderLabel(generationProvider, {
+                    savedConceptWithoutProvider:
+                      loadedFromDb && Boolean(activeCommunicationId) && generationProvider === null,
+                  })}
+                </Badge>
                 {activeCommunicationId ? (
                   <Badge variant="outline" className="font-mono text-[10px]">
                     ID {activeCommunicationId.slice(0, 8)}…

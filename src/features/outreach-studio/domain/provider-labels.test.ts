@@ -8,4 +8,13 @@ describe("outreachStudioProviderLabel", () => {
     expect(outreachStudioProviderLabel("llm")).toContain("LLM");
     expect(outreachStudioProviderLabel(null)).toContain("Nog niet");
   });
+
+  it("uses neutral label for saved concepts without stored provider", () => {
+    expect(
+      outreachStudioProviderLabel(null, { savedConceptWithoutProvider: true }),
+    ).toContain("Opgeslagen concept");
+    expect(outreachStudioProviderLabel(null, { savedConceptWithoutProvider: true })).not.toContain(
+      "Nog niet gegenereerd",
+    );
+  });
 });
