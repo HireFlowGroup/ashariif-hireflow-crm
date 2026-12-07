@@ -118,6 +118,18 @@ $$;
 comment on function public.enforce_candidate_communications_tenant() is
   'P3.2A: non-concept rows fully immutable; trusted_update only for concept status RPC transitions.';
 
-revoke execute on function public.mark_candidate_communication_manual_sent(uuid) from anon;
-revoke execute on function public.link_candidate_communication_provider_sent(uuid, uuid) from anon;
-revoke execute on function public.cancel_candidate_communication_concept(uuid) from anon;
+-- RPC EXECUTE: only authenticated + service_role (revoke PUBLIC + anon)
+revoke all on function public.mark_candidate_communication_manual_sent(uuid) from public;
+revoke all on function public.mark_candidate_communication_manual_sent(uuid) from anon;
+grant execute on function public.mark_candidate_communication_manual_sent(uuid) to authenticated;
+grant execute on function public.mark_candidate_communication_manual_sent(uuid) to service_role;
+
+revoke all on function public.link_candidate_communication_provider_sent(uuid, uuid) from public;
+revoke all on function public.link_candidate_communication_provider_sent(uuid, uuid) from anon;
+grant execute on function public.link_candidate_communication_provider_sent(uuid, uuid) to authenticated;
+grant execute on function public.link_candidate_communication_provider_sent(uuid, uuid) to service_role;
+
+revoke all on function public.cancel_candidate_communication_concept(uuid) from public;
+revoke all on function public.cancel_candidate_communication_concept(uuid) from anon;
+grant execute on function public.cancel_candidate_communication_concept(uuid) to authenticated;
+grant execute on function public.cancel_candidate_communication_concept(uuid) to service_role;
